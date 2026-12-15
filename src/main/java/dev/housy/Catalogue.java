@@ -1,0 +1,183 @@
+package dev.housy;
+
+import com.google.gson.*;
+import com.mojang.logging.LogUtils;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.*;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.neoforged.fml.loading.FMLPaths;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.stream.Collectors;
+
+final class Catalogue {
+    record House(CompoundTag meta, StructureTemplate template, byte[] preview, byte[] png) {}
+
+    static final Map<String, House> houses = new TreeMap<>();
+    static final Path dir = FMLPaths.CONFIGDIR.get().resolve("housy");
+    static int revision;
+    static JsonObject overrides;
+
+    static String tier(int price) {
+        return price < 2500
+                ? "Small"
+                : price < 10000 ? "Medium" : price < 40000 ? "Large" : "Mansion";
+    }
+
+    static int price(int w, int h, int l, int count) {
+        double score = count + Housy.FOOT.get() * w * l + Housy.VOL.get() * w * h * l;
+        double raw = Housy.BASE.get() * Math.pow(score / 340, Housy.POWER.get());
+        int step = raw < 2500 ? 50 : raw < 10000 ? 100 : raw < 40000 ? 500 : 1000;
+        return (int) Math.max(50, Math.round(Math.min(2e9, raw) / step) * step);
+    }
+
+    static void scan(MinecraftServer server) {
+        revision++;
+        houses.clear();
+        overrides = new JsonObject();
+        Path folder = dir.resolve("structures"), file = dir.resolve("overrides.json");
+        try {
+            Files.createDirectories(folder);
+            if (Files.exists(file))
+                overrides = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        } catch (Exception e) {
+            LogUtils.getLogger().warn("Cannot read Housy configuration", e);
+        }
+        var manager = server.getResourceManager();
+        manager.listResources(
+                        "structures",
+                        id -> id.getNamespace().equals("housy") && id.getPath().endsWith(".nbt"))
+                .forEach(
+                        (id, res) -> {
+                            String key = id.getPath().substring(11, id.getPath().length() - 4);
+                            var png =
+                                    manager.getResource(id.withPath("structures/" + key + ".png"));
+                            read(server, key, res::open, png.isPresent() ? png.get()::open : null);
+                        });
+        try (var paths = Files.walk(folder)) {
+            paths.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".nbt"))
+                    .forEach(
+                            p -> {
+                                String rel = folder.relativize(p).toString().replace('\\', '/');
+                                String key = rel.substring(0, rel.length() - 4);
+                                Path png = folder.resolve(key + ".png");
+                                read(
+                                        server,
+                                        key,
+                                        () -> Files.newInputStream(p),
+                                        Files.exists(png) ? () -> Files.newInputStream(png) : null);
+                            });
+        } catch (IOException e) {
+            LogUtils.getLogger().warn("Cannot scan {}", folder, e);
+        }
+    }
+
+    interface Source {
+        InputStream open() throws IOException;
+    }
+
+    static void read(MinecraftServer server, String key, Source data, Source image) {
+        try (InputStream stream = data.open()) {
+            CompoundTag root = NbtIo.readCompressed(stream, NbtAccounter.create(64L << 20));
+            ListTag size = root.getList("size", 3);
+            int w = size.getInt(0), h = size.getInt(1), l = size.getInt(2);
+            if (w < 1 || h < 1 || l < 1 || w > 256 || l > 256 || h > 256 || w * h * l > 500000)
+                throw new IOException("Invalid dimensions");
+            if (root.contains("palettes")) {
+                root.put("palette", root.getList("palettes", 9).getList(0));
+                root.remove("palettes");
+            }
+            root.remove("entities");
+            ListTag palette = root.getList("palette", 10), blocks = root.getList("blocks", 10);
+            for (int i = 0; i < palette.size(); i++) {
+                var id = ResourceLocation.parse(palette.getCompound(i).getString("Name"));
+                if (!BuiltInRegistries.BLOCK.containsKey(id))
+                    throw new IOException("Missing block " + id);
+            }
+            var seen = new BitSet();
+            for (int i = blocks.size() - 1; i >= 0; i--) {
+                var block = blocks.getCompound(i);
+                int state = block.getInt("state");
+                if (state < 0 || state >= palette.size())
+                    throw new IOException("Invalid palette index");
+                String name = palette.getCompound(state).getString("Name");
+                if (Set.of("air", "cave_air", "void_air", "structure_void")
+                        .contains(name.replace("minecraft:", ""))) {
+                    blocks.remove(i);
+                    continue;
+                }
+                var pos = block.getList("pos", 3);
+                int x = pos.getInt(0),
+                        y = pos.getInt(1),
+                        z = pos.getInt(2),
+                        index = (x * h + y) * l + z;
+                if (pos.size() != 3
+                        || x < 0
+                        || x >= w
+                        || y < 0
+                        || y >= h
+                        || z < 0
+                        || z >= l
+                        || seen.get(index)) throw new IOException("Invalid block position");
+                seen.set(index);
+            }
+            if (blocks.isEmpty()) throw new IOException("Empty structure");
+            var template = new StructureTemplate();
+            template.load(server.registryAccess().lookupOrThrow(Registries.BLOCK), root);
+            var meta = new CompoundTag();
+            JsonObject o = overrides.has(key) ? overrides.getAsJsonObject(key) : new JsonObject();
+            String title =
+                    Arrays.stream(key.split("[_ /.-]+"))
+                            .filter(s -> !s.isBlank())
+                            .map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1))
+                            .collect(Collectors.joining(" "));
+            int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, blocks.size());
+            if (price <= 0) throw new IOException("Invalid price");
+            meta.putString("id", key);
+            meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
+            meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
+            meta.putString("tier", tier(price));
+            meta.putInt("price", price);
+            meta.putInt("count", blocks.size());
+            meta.putInt("w", w);
+            meta.putInt("h", h);
+            meta.putInt("l", l);
+            var preview = new CompoundTag();
+            preview.put("palette", palette);
+            int[] points = new int[blocks.size() * 2];
+            for (int i = 0; i < blocks.size(); i++) {
+                var b = blocks.getCompound(i);
+                var pos = b.getList("pos", 3);
+                points[i * 2] = pos.getInt(0) | (pos.getInt(1) << 8) | (pos.getInt(2) << 16);
+                points[i * 2 + 1] = b.getInt("state");
+            }
+            preview.putIntArray("points", points);
+            var out = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(preview, out);
+            byte[] png = null;
+            if (image != null)
+                try (var in = image.open()) {
+                    byte[] bytes = in.readNBytes(800001);
+                    if (bytes.length >= 24 && bytes.length <= 800000) {
+                        var header = java.nio.ByteBuffer.wrap(bytes);
+                        int width = header.getInt(16), height = header.getInt(20);
+                        if (header.getLong(0) == 0x89504E470D0A1A0AL
+                                && width > 0
+                                && height > 0
+                                && width <= 4096
+                                && height <= 4096) png = bytes;
+                    }
+                } catch (IOException ignored) {
+                }
+            houses.put(key, new House(meta, template, out.toByteArray(), png));
+        } catch (Exception e) {
+            LogUtils.getLogger().warn("Skipping house {}", key, e);
+        }
+    }
+}

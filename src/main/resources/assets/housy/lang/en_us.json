@@ -1,0 +1,14 @@
+{
+  "item.housy.house_catalogue": "House Catalogue",
+  "key.categories.housy": "Housy",
+  "key.housy.west": "Move west",
+  "key.housy.east": "Move east",
+  "key.housy.north": "Move north",
+  "key.housy.south": "Move south",
+  "key.housy.up": "Move up",
+  "key.housy.down": "Move down",
+  "key.housy.rotate": "Rotate clockwise",
+  "key.housy.mirror": "Mirror",
+  "key.housy.build": "Confirm purchase",
+  "key.housy.cancel": "Cancel placement"
+}

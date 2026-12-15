@@ -1,0 +1,12 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="housy"
+version="1.0.0"
+displayName="Housy"
+description="Browse and build homes with emeralds."
+[[dependencies.housy]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
