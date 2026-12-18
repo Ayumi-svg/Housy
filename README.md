@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.3.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.4.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Try a home in Creative
 
@@ -86,9 +86,15 @@ Open **Prices** as the owner or a level-4 operator. Choose 25% to 200% in five-p
 
 ### Set one house’s price
 
-The world owner and level-4 operators can open **Fixed**. Choose a house from the list, click its emerald amount, type a whole number from 1 to 2,000,000,000, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes only that price and restores the current calculated amount, including the server percentage.
+The world owner and level-4 operators can open **Admin → Fixed price**. Choose a house from the list, click its emerald amount, type a whole number from 1 to 2,000,000,000, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes only that price and restores the current calculated amount, including the server percentage.
 
 The server saves changes in `config/housy/overrides.json` and refreshes every connected catalogue immediately. Changes to prices cancel active placement previews. If you edit that file by hand, run `/housy reload` before making further changes in the editor. Existing names, Y offsets and unrelated entries are preserved.
+
+### Rename a house
+
+Select **Admin → Rename**, choose a house, click the name field and enter up to 48 characters. Press Enter or **Save**. **Reset** restores the name derived from the schematic filename. The world owner and level-4 operators have access. Creative mode alone does not grant editing permission.
+
+The server saves display names in `config/housy/overrides.json` and updates the catalogue for everyone. The schematic ID, filename, thumbnail, price and placement offset stay the same.
 
 ## Development
 

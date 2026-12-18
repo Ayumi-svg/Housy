@@ -21,7 +21,8 @@ final class BookScreen extends Screen {
     float angle = 32;
     long time;
 
-    private net.minecraft.client.gui.components.EditBox cost;
+    private net.minecraft.client.gui.components.EditBox editorField;
+    private boolean naming;
     private String feedback = "";
 
     int editorY() {
@@ -35,13 +36,16 @@ final class BookScreen extends Screen {
     void editSelected() {
         if (houses.isEmpty()) return;
         feedback = "";
-        cost.setValue(Integer.toString(house().getInt("price")));
-        cost.setFocused(false);
+        editorField.setValue("");
+        editorField.setMaxLength(naming ? 48 : 10);
+        editorField.setValue(
+                naming ? house().getString("name") : Integer.toString(house().getInt("price")));
+        editorField.setFocused(false);
     }
 
     int entered() {
         try {
-            return Integer.parseInt(cost.getValue());
+            return Integer.parseInt(editorField.getValue());
         } catch (NumberFormatException e) {
             return 0;
         }
@@ -51,19 +55,29 @@ final class BookScreen extends Screen {
         return entered() > 0 && entered() <= FixedPrices.MAX;
     }
 
-    boolean changedPrice() {
+    boolean canReset() {
+        return house().getBoolean(naming ? "renamed" : "fixed");
+    }
+
+    boolean changedEntry() {
+        if (naming)
+            return FixedPrices.validName(editorField.getValue())
+                    && !editorField.getValue().strip().equals(house().getString("name"));
         return validPrice()
                 && (!house().getBoolean("fixed") || entered() != house().getInt("price"));
     }
 
-    void savePrice(boolean reset) {
+    void saveEdit(boolean reset) {
         if (!admin || tab != 4 || houses.isEmpty()) return;
-        if (reset ? !house().getBoolean("fixed") : !changedPrice()) return;
+        if (reset ? !canReset() : !changedEntry()) return;
         var t = new CompoundTag();
-        t.putString("action", reset ? "automatic" : "fixed");
+        t.putString(
+                "action",
+                naming ? (reset ? "resetName" : "rename") : (reset ? "automatic" : "fixed"));
         t.putString("id", house().getString("id"));
         t.putInt("rev", revision);
-        if (!reset) t.putInt("price", entered());
+        if (!reset && naming) t.putString("name", editorField.getValue().strip());
+        else if (!reset) t.putInt("price", entered());
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Housy.Request(t));
     }
 
@@ -75,12 +89,15 @@ final class BookScreen extends Screen {
         for (int i = 0; i < houses.size(); i++) {
             if (houses.getCompound(i).getString("id").equals(tag.getString("selected"))) {
                 tab = 4;
+                naming = tag.getBoolean("naming");
                 scroll = Math.min(i, Math.max(0, houses.size() - rows));
                 select(i);
                 feedback =
-                        house().getBoolean("fixed")
-                                ? "Fixed price saved"
-                                : "Automatic price restored";
+                        naming
+                                ? (canReset() ? "House renamed" : "Name restored")
+                                : house().getBoolean("fixed")
+                                        ? "Fixed price saved"
+                                        : "Automatic price restored";
                 break;
             }
         }
@@ -89,50 +106,68 @@ final class BookScreen extends Screen {
     void editor(GuiGraphics g, int mx, int my) {
         int x = middle(), y = editorY(), space = w - split - 22;
         var m = house();
-        center(g, font.plainSubstrByWidth(m.getString("name"), space), x, y, TEXT);
+        round(g, x - 64, y, 128, 13, TEAL);
+        star(g, x - 59, y + 3, true);
+        center(g, "Owner or level 4 ops", x + 5, y + 3, CREAM_HI);
+        for (int i = 0; i < 2; i++) {
+            int bx = x + (i == 0 ? -64 : 2);
+            boolean active = naming == (i == 1);
+            animate(g, bx, y + 16, 62, 18, mx >= bx && mx < bx + 62 && my >= y + 16 && my < y + 34);
+            panel(
+                    g,
+                    bx,
+                    y + 16,
+                    62,
+                    18,
+                    active ? GOLD : CREAM,
+                    active ? GOLD_HI : CREAM_HI,
+                    active ? GOLD_LO : CREAM_LO);
+            center(g, i == 0 ? "Fixed price" : "Rename", bx + 31, y + 21, TEXT);
+            g.pose().popPose();
+        }
+        center(g, font.plainSubstrByWidth(m.getString("name"), space), x, y + 39, TEXT);
         center(
                 g,
-                (m.getBoolean("fixed") ? "Fixed" : "Current") + "  •  " + amount(m.getInt("price")),
+                font.plainSubstrByWidth(
+                        naming ? "Catalogue name" : "Auto  •  " + amount(m.getInt("automatic")),
+                        space),
                 x,
-                y + 14,
+                y + 51,
                 TEAL);
-        center(g, "Automatic  •  " + amount(m.getInt("automatic")), x, y + 26, TEXT_SOFT);
-        center(g, "Price in emeralds", x, y + 41, TEXT);
-        well(g, x - 63, y + 53, 126, 18, TEAL);
-        gem(g, x - 56, y + 59);
-        cost.render(g, mx, my, 0);
-        button(g, x - 64, y + 76, 61, "Save", changedPrice(), mx, my);
-        button(g, x + 2, y + 76, 62, "Use auto", m.getBoolean("fixed"), mx, my);
+        well(g, x - 63, y + 63, 126, 18, TEAL);
+        if (naming) star(g, x - 57, y + 68, true);
+        else gem(g, x - 56, y + 69);
+        editorField.render(g, mx, my, 0);
+        button(g, x - 64, y + 85, 61, "Save", changedEntry(), mx, my);
+        button(g, x + 2, y + 85, 62, naming ? "Reset" : "Use auto", canReset(), mx, my);
+        boolean valid = naming ? FixedPrices.validName(editorField.getValue()) : validPrice();
         String hint =
-                !validPrice()
-                        ? "Enter 1 to 2,000,000,000"
-                        : feedback.isEmpty() ? "Ignores server percentage" : feedback;
-        center(
-                g,
-                font.plainSubstrByWidth(hint, space),
-                x,
-                y + 104,
-                validPrice() ? TEXT_SOFT : RED_LO);
+                !valid
+                        ? (naming ? "Enter a valid name" : "Enter 1 to 2,000,000,000")
+                        : feedback.isEmpty()
+                                ? (naming ? "Visible to all players" : "Ignores server percentage")
+                                : feedback;
+        center(g, font.plainSubstrByWidth(hint, space), x, y + 110, valid ? TEXT_SOFT : RED_LO);
     }
 
     @Override
     public boolean charTyped(char c, int mods) {
-        if (tab == 4 && admin && cost.isFocused()) return cost.charTyped(c, mods);
+        if (tab == 4 && admin && editorField.isFocused()) return editorField.charTyped(c, mods);
         return super.charTyped(c, mods);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (tab == 4 && admin && cost.isFocused()) {
+        if (tab == 4 && admin && editorField.isFocused()) {
             if (key == 256) {
-                cost.setFocused(false);
+                editorField.setFocused(false);
                 return true;
             }
             if (key == 257 || key == 335) {
-                savePrice(false);
+                saveEdit(false);
                 return true;
             }
-            if (cost.keyPressed(key, scan, mods)) return true;
+            if (editorField.keyPressed(key, scan, mods)) return true;
         }
         return super.keyPressed(key, scan, mods);
     }
@@ -159,19 +194,19 @@ final class BookScreen extends Screen {
         fixedCount = 0;
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getBoolean("fixed")) fixedCount++;
-        cost =
+        editorField =
                 new net.minecraft.client.gui.components.EditBox(
                         font,
                         middle() - 43,
-                        editorY() + 58,
+                        editorY() + 68,
                         101,
                         12,
-                        Component.literal("Price in emeralds"));
-        cost.setBordered(false);
-        cost.setTextColor(CREAM_HI);
-        cost.setMaxLength(10);
-        cost.setFilter(v -> v.matches("[0-9]*"));
-        cost.setResponder(v -> feedback = "");
+                        Component.literal("House setting"));
+        editorField.setBordered(false);
+        editorField.setTextColor(CREAM_HI);
+        editorField.setMaxLength(10);
+        editorField.setFilter(v -> naming || v.matches("[0-9]*"));
+        editorField.setResponder(v -> feedback = "");
         select(index);
     }
 
@@ -358,7 +393,7 @@ final class BookScreen extends Screen {
         popIn(g, opened, w / 2, h / 2);
         wood(g, 0, 0, w, h);
         title(g, font, "Housy", 10, 12);
-        String[] labels = {"Homes", "Bank", "Import", "Prices", "Fixed"};
+        String[] labels = {"Homes", "Bank", "Import", "Prices", "Admin"};
         for (int i = 0; i < (admin ? 5 : 2); i++) {
             int x = 49 + i * 51;
             boolean hot = mx >= x && mx < x + 49 && my >= 6 && my < 26;
@@ -641,21 +676,28 @@ final class BookScreen extends Screen {
         if (y < 30) {
             if (x >= 49 && x < 49 + (admin ? 5 : 2) * 51 && y >= 6 && y < 26) {
                 tab = (int) (x - 49) / 51;
-                cost.setFocused(false);
+                editorField.setFocused(false);
                 if (tab == 4 || tab == 0) select(index);
             }
         } else if (tab == 4 && x >= split) {
             if (!admin || houses.isEmpty()) return true;
             double dx = x - middle(), dy = y - editorY();
-            boolean field = Math.abs(dx) < 63 && dy >= 53 && dy < 71;
-            cost.setFocused(field);
-            if (field) {
-                cost.moveCursorToEnd(false);
-                cost.setHighlightPos(0);
+            if (dy >= 16 && dy < 34 && Math.abs(dx) <= 64 && Math.abs(dx) >= 2) {
+                if (naming != (dx > 0)) {
+                    naming = dx > 0;
+                    editSelected();
+                }
+                return true;
             }
-            if (dy >= 76 && dy < 96) {
-                if (dx >= -64 && dx < -3) savePrice(false);
-                if (dx >= 2 && dx < 64) savePrice(true);
+            boolean field = Math.abs(dx) < 63 && dy >= 63 && dy < 81;
+            editorField.setFocused(field);
+            if (field) {
+                editorField.moveCursorToEnd(false);
+                editorField.setHighlightPos(0);
+            }
+            if (dy >= 85 && dy < 105) {
+                if (dx >= -64 && dx < -3) saveEdit(false);
+                if (dx >= 2 && dx < 64) saveEdit(true);
             }
         } else if (tab != 0 && tab != 4) {
             y -= (h - 176) / 2;

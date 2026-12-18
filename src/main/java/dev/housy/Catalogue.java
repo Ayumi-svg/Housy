@@ -199,6 +199,8 @@ final class Catalogue {
             meta.putInt("replaced", substitutions);
             meta.putBoolean("fixed", o.has("price"));
             meta.putString("id", key);
+            meta.putString("defaultName", title);
+            meta.putBoolean("renamed", o.has("name"));
             meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
             meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
             meta.putString("tier", tier(price));

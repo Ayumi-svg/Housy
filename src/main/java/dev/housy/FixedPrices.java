@@ -20,6 +20,35 @@ final class FixedPrices {
             throws IOException {
         if (price != null && (price < 1 || price > MAX))
             throw new IllegalArgumentException("Invalid price");
+        return write(file, expected, key, "price", price == null ? null : new JsonPrimitive(price));
+    }
+
+    static boolean validName(String name) {
+        return !name.isBlank()
+                && name.length() <= 48
+                && name.codePoints()
+                        .noneMatch(
+                                c ->
+                                        c == 167
+                                                || Character.isISOControl(c)
+                                                || Character.getType(c) == Character.FORMAT
+                                                || Character.getType(c) == Character.SURROGATE
+                                                || Character.getType(c) == Character.LINE_SEPARATOR
+                                                || Character.getType(c)
+                                                        == Character.PARAGRAPH_SEPARATOR);
+    }
+
+    static JsonObject saveName(Path file, JsonObject expected, String key, String name)
+            throws IOException {
+        if (name != null && !validName(name))
+            throw new IllegalArgumentException("Invalid house name");
+        return write(
+                file, expected, key, "name", name == null ? null : new JsonPrimitive(name.strip()));
+    }
+
+    private static JsonObject write(
+            Path file, JsonObject expected, String key, String field, JsonPrimitive value)
+            throws IOException {
         var disk =
                 Files.exists(file)
                         ? JsonParser.parseString(Files.readString(file)).getAsJsonObject()
@@ -27,8 +56,8 @@ final class FixedPrices {
         if (!disk.equals(expected))
             throw new IOException("Overrides changed on disk. Run /housy reload.");
         JsonObject entry = disk.has(key) ? disk.getAsJsonObject(key) : new JsonObject();
-        if (price == null) entry.remove("price");
-        else entry.addProperty("price", price);
+        if (value == null) entry.remove(field);
+        else entry.add(field, value);
         if (entry.size() == 0) disk.remove(key);
         else disk.add(key, entry);
         Path temp = Files.createTempFile(file.getParent(), "prices-", ".tmp");
@@ -52,30 +81,41 @@ final class FixedPrices {
         var house = Catalogue.houses.get(key);
         if (house == null) return;
         var m = house.meta();
-        Integer value = null;
-        if (tag.getString("action").equals("fixed")) {
-            if (!tag.contains("price", 3)) return;
-            value = tag.getInt("price");
-            if (value < 1 || value > MAX) return;
-        } else if (!m.getBoolean("fixed")) return;
+        String action = tag.getString("action");
+        boolean naming = action.equals("rename") || action.equals("resetName");
+        var file = Catalogue.dir.resolve("overrides.json");
         try {
-            Catalogue.overrides =
-                    save(Catalogue.dir.resolve("overrides.json"), Catalogue.overrides, key, value);
+            if (naming) {
+                String name = action.equals("rename") ? tag.getString("name").strip() : null;
+                if (name != null && !validName(name)) return;
+                Catalogue.overrides = saveName(file, Catalogue.overrides, key, name);
+                m.putBoolean("renamed", name != null);
+                m.putString("name", name == null ? m.getString("defaultName") : name);
+            } else {
+                Integer value = null;
+                if (action.equals("fixed")) {
+                    if (!tag.contains("price", 3)) return;
+                    value = tag.getInt("price");
+                    if (value < 1 || value > MAX) return;
+                } else if (!action.equals("automatic") || !m.getBoolean("fixed")) return;
+                Catalogue.overrides = save(file, Catalogue.overrides, key, value);
+                int price = value == null ? automatic(m) : value;
+                m.putBoolean("fixed", value != null);
+                m.putInt("price", price);
+                m.putString("tier", Catalogue.tier(price));
+            }
         } catch (Exception ex) {
-            com.mojang.logging.LogUtils.getLogger().warn("Could not save house price", ex);
+            com.mojang.logging.LogUtils.getLogger().warn("Could not save house settings", ex);
             var failure = Housy.message("priceResult");
             failure.putString("error", "Check overrides.json and reload");
             Housy.send(p, failure);
             return;
         }
-        int price = value == null ? automatic(m) : value;
-        m.putBoolean("fixed", value != null);
-        m.putInt("price", price);
-        m.putString("tier", Catalogue.tier(price));
         Catalogue.revision++;
         p.serverLevel().getServer().getPlayerList().getPlayers().forEach(Housy::sync);
         var reply = Housy.message("priceResult");
         reply.putString("selected", key);
+        reply.putBoolean("naming", naming);
         Housy.send(p, reply);
     }
 }

@@ -384,4 +384,43 @@ public class HousyTests {
         }
         h.succeed();
     }
+
+    @GameTest(template = "test")
+    public static void houseNames(GameTestHelper h) throws Exception {
+        var file = Files.createTempFile("housy-name-", ".json");
+        try {
+            var original =
+                    com.google.gson.JsonParser.parseString(
+                                    "{\"pine_lodge\":{\"price\":675,\"yOffset\":1}}")
+                            .getAsJsonObject();
+            Files.writeString(file, original.toString());
+            var saved = FixedPrices.saveName(file, original, "pine_lodge", "  Ivy Cottage  ");
+            var disk =
+                    com.google.gson.JsonParser.parseString(Files.readString(file))
+                            .getAsJsonObject();
+            h.assertTrue(
+                    disk.getAsJsonObject("pine_lodge")
+                            .get("name")
+                            .getAsString()
+                            .equals("Ivy Cottage"),
+                    "Name not persisted");
+            FixedPrices.saveName(file, saved, "pine_lodge", null);
+            h.assertTrue(
+                    original.equals(com.google.gson.JsonParser.parseString(Files.readString(file))),
+                    "Rename damaged other settings");
+            for (String invalid : new String[] {"  ", "bad\nname", "§aColor", "x".repeat(49)})
+                h.assertTrue(!FixedPrices.validName(invalid), "Invalid display name accepted");
+            var p = player(h);
+            p.getInventory().setItem(0, new ItemStack(Housy.BOOK.get()));
+            var request = Housy.message("rename");
+            request.putString("id", "pine_lodge");
+            request.putString("name", "No permission");
+            int revision = Catalogue.revision;
+            Housy.handle(p, request);
+            h.assertTrue(Catalogue.revision == revision, "Unprivileged rename");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+        h.succeed();
+    }
 }

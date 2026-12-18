@@ -136,7 +136,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("4");
+        var reg = event.registrar("5");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -226,7 +226,7 @@ public class Housy {
         if (last.getOrDefault(p, -1L) == tick) return;
         last.put(p, tick);
         switch (action) {
-            case "fixed", "automatic" -> {
+            case "fixed", "automatic", "rename", "resetName" -> {
                 FixedPrices.handle(p, tag);
                 return;
             }
