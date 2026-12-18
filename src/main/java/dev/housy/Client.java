@@ -67,10 +67,24 @@ public class Client {
     static final Map<String, Model> models = new HashMap<>();
     static final Set<String> pending = new HashSet<>();
     static final ByteArrayOutputStream incoming = new ByteArrayOutputStream();
-    static ListTag houses = new ListTag();
+    static ListTag houses = new ListTag(), staged = new ListTag();
     static int revision, rotation, percent = 100;
     static long bank, cash;
-    static boolean admin;
+    static boolean admin, moderate, canImport, canPrice, canRename, dedicated;
+    static int used;
+    static int[] rules = Policy.DEFAULT.clone();
+
+    static void permissions(CompoundTag t) {
+        rules = t.getIntArray("rules");
+        moderate = t.getBoolean("moderate");
+        canImport = t.getBoolean("import");
+        canPrice = t.getBoolean("prices");
+        canRename = t.getBoolean("rename");
+        admin = moderate || canPrice || canRename;
+        dedicated = t.getBoolean("dedicated");
+        used = t.getInt("used");
+    }
+
     static CompoundTag selected;
     static BlockPos origin;
     static boolean mirrored;
@@ -138,15 +152,34 @@ public class Client {
                             true);
                 }
             }
+            case "addition" -> {
+                if (tag.getInt("rev") != revision) return;
+                used = tag.getInt("used");
+                if (!tag.contains("entry")) return;
+                var entry = tag.getCompound("entry");
+                houses.removeIf(
+                        v -> ((CompoundTag) v).getString("id").equals(entry.getString("id")));
+                int at = 0;
+                while (at < houses.size()
+                        && houses.getCompound(at).getInt("price") <= entry.getInt("price")) at++;
+                houses.add(at, entry);
+                if (mc.screen instanceof BookScreen b) b.addition();
+            }
+            case "listPart" -> {
+                if (tag.getBoolean("first")) staged.clear();
+                staged.addAll(tag.getList("houses", 10));
+            }
             case "list" -> {
                 clear();
                 revision = tag.getInt("rev");
                 percent = tag.getInt("percent");
-                houses = tag.getList("houses", 10);
-                if (mc.screen instanceof BookScreen) mc.setScreen(new BookScreen());
+                permissions(tag);
+                houses = tag.getBoolean("paged") ? staged : tag.getList("houses", 10);
+                staged = new ListTag();
+                if (mc.screen instanceof BookScreen old) mc.setScreen(new BookScreen(old));
             }
             case "funds", "open" -> {
-                admin = tag.getBoolean("admin");
+                if (tag.contains("rules")) permissions(tag);
                 bank = tag.getLong("bank");
                 cash = tag.getLong("cash");
                 if (tag.getString("action").equals("open") && selected == null)
@@ -427,7 +460,9 @@ public class Client {
             String warning =
                     n
                             + " blocked • "
-                            + (n == selected.getInt("count") ? "Move house" : "Partial build");
+                            + (rules[8] == 0 || n == selected.getInt("count")
+                                    ? "Move house"
+                                    : "Partial build");
             int cx = g.guiWidth() / 2, span = mc.font.width(warning) / 2 + 5;
             Cozy.round(g, cx - span, 27, span * 2, 14, Cozy.RED_LO);
             Cozy.center(g, mc.font, warning, cx, 30, Cozy.CREAM_HI);

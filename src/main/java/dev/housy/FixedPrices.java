@@ -76,13 +76,14 @@ final class FixedPrices {
     }
 
     static void handle(ServerPlayer p, CompoundTag tag) {
-        if (!Imports.allowed(p)) return;
+
         String key = tag.getString("id");
         var house = Catalogue.houses.get(key);
         if (house == null) return;
         var m = house.meta();
         String action = tag.getString("action");
         boolean naming = action.equals("rename") || action.equals("resetName");
+        if (!Policy.permits(p, naming ? 1 : 2) || !Imports.visible(p, key, false)) return;
         var file = Catalogue.dir.resolve("overrides.json");
         try {
             if (naming) {

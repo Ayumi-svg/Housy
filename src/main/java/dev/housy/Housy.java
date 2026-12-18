@@ -43,7 +43,11 @@ public class Housy {
                                 @Override
                                 public InteractionResultHolder<ItemStack> use(
                                         Level level, Player player, InteractionHand hand) {
-                                    if (player instanceof ServerPlayer p) funds(p, "open");
+                                    if (player instanceof ServerPlayer p) {
+                                        if (roles.getOrDefault(p, false) != Imports.allowed(p))
+                                            sync(p);
+                                        funds(p, "open");
+                                    }
                                     return InteractionResultHolder.sidedSuccess(
                                             player.getItemInHand(hand), level.isClientSide);
                                 }
@@ -93,6 +97,7 @@ public class Housy {
                     if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(BOOK.get());
                 });
         TYPES.register(bus);
+        Policy.init();
         container.registerConfig(ModConfig.Type.SERVER, CONFIG.build());
         bus.addListener(Housy::packets);
         var events = NeoForge.EVENT_BUS;
@@ -106,7 +111,19 @@ public class Housy {
                                         Commands.literal("housy")
                                                 .then(
                                                         Commands.literal("reload")
-                                                                .requires(s -> s.hasPermission(2))
+                                                                .requires(
+                                                                        s ->
+                                                                                s.getEntity()
+                                                                                                instanceof
+                                                                                                ServerPlayer
+                                                                                                                p
+                                                                                        ? Policy
+                                                                                                .permits(
+                                                                                                        p,
+                                                                                                        3)
+                                                                                        : s
+                                                                                                .hasPermission(
+                                                                                                        2))
                                                                 .executes(
                                                                         ctx -> {
                                                                             var server =
@@ -135,7 +152,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("6");
+        var reg = event.registrar("7");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -159,20 +176,37 @@ public class Housy {
 
     static final Map<ServerPlayer, Set<String>> sent = new WeakHashMap<>();
 
+    static final Map<ServerPlayer, Boolean> roles = new WeakHashMap<>();
+
     static void sync(ServerPlayer p) {
+        roles.put(p, Imports.allowed(p));
         sent.remove(p);
         var tag = message("list");
         var list = new ListTag();
         Catalogue.houses.values().stream()
                 .map(Catalogue.House::meta)
+                .filter(m -> Imports.visible(p, m.getString("id"), true))
                 .sorted(Comparator.comparingInt(m -> m.getInt("price")))
                 .forEach(
                         m -> {
                             var copy = m.copy();
                             copy.putInt("automatic", FixedPrices.automatic(m));
+                            Imports.describe(p, copy);
                             list.add(copy);
                         });
-        tag.put("houses", list);
+        Policy.describe(p, tag);
+        if (list.size() <= 128) tag.put("houses", list);
+        else {
+            for (int first = 0; first < list.size(); first += 128) {
+                var part = message("listPart");
+                var items = new ListTag();
+                items.addAll(list.subList(first, Math.min(first + 128, list.size())));
+                part.put("houses", items);
+                part.putBoolean("first", first == 0);
+                send(p, part);
+            }
+            tag.putBoolean("paged", true);
+        }
         tag.putInt("percent", PERCENT.get());
         send(p, tag);
         funds(p, "funds");
@@ -180,7 +214,7 @@ public class Housy {
 
     static void funds(ServerPlayer p, String action) {
         var tag = message(action);
-        tag.putBoolean("admin", Imports.allowed(p));
+        if (action.equals("open")) Policy.describe(p, tag);
         tag.putLong("bank", p.getData(BANK.get()));
         tag.putLong("cash", new Wallet(p).cash());
         send(p, tag);
@@ -201,7 +235,12 @@ public class Housy {
             Imports.receive(p, tag);
             return;
         }
+        if (action.equals("seen")) {
+            Imports.seen(p, id);
+            return;
+        }
         if (action.equals("preview")) {
+            if (!Imports.visible(p, id, true)) return;
             if (house == null || !sent.computeIfAbsent(p, k -> new HashSet<>()).add(id)) return;
             for (var data :
                     house.png() == null
@@ -225,13 +264,30 @@ public class Housy {
         if (last.getOrDefault(p, -1L) == tick) return;
         last.put(p, tick);
         switch (action) {
+            case "settings" -> {
+                if (Policy.save(p, tag.getIntArray("rules"))) {
+                    Imports.refresh(p.serverLevel().getServer());
+                    p.serverLevel()
+                            .getServer()
+                            .getPlayerList()
+                            .getPlayers()
+                            .forEach(
+                                    q -> p.serverLevel().getServer().getCommands().sendCommands(q));
+                    p.sendSystemMessage(Component.literal("Housy • Settings saved"));
+                }
+                return;
+            }
+            case "approve", "remove" -> {
+                Imports.moderate(p, id, action.equals("approve"));
+                return;
+            }
             case "fixed", "automatic", "rename", "resetName" -> {
                 FixedPrices.handle(p, tag);
                 return;
             }
             case "prices" -> {
                 int value = tag.getInt("percent");
-                if (!Imports.allowed(p) || value < 25 || value > 200 || value == PERCENT.get())
+                if (!Policy.permits(p, 2) || value < 25 || value > 200 || value == PERCENT.get())
                     return;
                 PERCENT.set(value);
                 PERCENT.save();
@@ -268,7 +324,7 @@ public class Housy {
                 if (result.token() != null) {
                     reply.putUUID("ticket", result.token());
                     reply.putInt("missing", result.missing());
-                    reply.putInt("cost", p.isCreative() ? 0 : house.meta().getInt("price"));
+                    reply.putInt("cost", Policy.free(p) ? 0 : house.meta().getInt("price"));
                 }
                 send(p, reply);
             }

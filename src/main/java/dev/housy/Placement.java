@@ -95,7 +95,8 @@ final class Placement {
         var prior = offers.remove(p);
         var meta = house.meta();
         String id = meta.getString("id"), dimension = level.dimension().location().toString();
-        boolean free = p.isCreative();
+        if (!Imports.visible(p, id, false)) return Result.reject("Build unavailable");
+        boolean free = Policy.free(p);
         if (token != null
                 && (prior == null
                         || !token.equals(prior.token)
@@ -139,6 +140,8 @@ final class Placement {
             if (occupied(level, pos)) blocked.set(i);
         }
         int count = blocked.cardinality();
+        if (count > 0 && Policy.get(8) == 0)
+            return Result.reject("Area obstructed • Move the house");
         if (count == cells.length)
             return Result.reject("No room to build. Move the house or raise it.");
         int price = meta.getInt("price");

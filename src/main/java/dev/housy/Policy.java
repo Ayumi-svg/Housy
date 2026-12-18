@@ -1,0 +1,94 @@
+package dev.housy;
+
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+final class Policy {
+    static final String[] KEYS = {
+        "importLevel",
+        "renameLevel",
+        "priceLevel",
+        "reloadLevel",
+        "importMode",
+        "maxImports",
+        "maxVolume",
+        "creativeFree",
+        "partialBuild",
+        "placementRange"
+    };
+    static final int[] DEFAULT = {4, 4, 4, 2, 0, 10, 500000, 1, 1, 48};
+    static final int[] MIN = {0, 1, 1, 0, 0, 1, 1, 0, 0, 4},
+            MAX = {6, 5, 5, 5, 2, 100, 500000, 1, 1, 128};
+    static final String[] MODES = {"Personal", "Shared", "Approval"};
+    static final ModConfigSpec.IntValue[] values = new ModConfigSpec.IntValue[KEYS.length];
+
+    static void init() {
+        for (int i = 0; i < 9; i++)
+            values[i] =
+                    Housy.CONFIG
+                            .comment(
+                                    i < 4
+                                            ? "0 everyone, 1-4 operator level, 5 integrated owner,"
+                                                  + " 6 disabled (imports only)"
+                                            : i == 4
+                                                    ? "0 personal, 1 shared, 2 approval for player"
+                                                          + " imports"
+                                                    : i == 7 || i == 8
+                                                            ? "0 disabled, 1 enabled"
+                                                            : KEYS[i])
+                            .defineInRange(KEYS[i], DEFAULT[i], MIN[i], MAX[i]);
+        values[9] = Housy.RANGE;
+    }
+
+    static int[] tabs(boolean canImport, boolean admin, boolean moderate) {
+        return java.util.stream.IntStream.of(0, 1, 2, 5, 6)
+                .filter(
+                        i ->
+                                i == 0
+                                        || i == 1
+                                        || i == 2 && canImport
+                                        || i == 5 && admin
+                                        || i == 6 && moderate)
+                .toArray();
+    }
+
+    static int get(int i) {
+        return values[i].get();
+    }
+
+    static boolean permits(ServerPlayer p, int i) {
+        int level = get(i);
+        return level != 6
+                && (level == 0
+                        || p.serverLevel().getServer().isSingleplayerOwner(p.getGameProfile())
+                        || level <= 4 && p.hasPermissions(level));
+    }
+
+    static boolean free(ServerPlayer p) {
+        return get(7) == 1 && p.isCreative();
+    }
+
+    static boolean save(ServerPlayer p, int[] data) {
+        if (!Imports.allowed(p) || data.length != KEYS.length) return false;
+        for (int i = 0; i < data.length; i++)
+            if (data[i] < MIN[i]
+                    || data[i] > MAX[i]
+                    || (data[i] == 5 && i < 4 && p.serverLevel().getServer().isDedicatedServer()))
+                return false;
+        for (int i = 0; i < data.length; i++) values[i].set(data[i]);
+        values[0].save();
+        return true;
+    }
+
+    static void describe(ServerPlayer p, CompoundTag t) {
+        boolean mod = Imports.allowed(p);
+        t.putBoolean("moderate", mod);
+        t.putBoolean("import", permits(p, 0));
+        t.putBoolean("rename", permits(p, 1));
+        t.putBoolean("prices", permits(p, 2));
+        t.putBoolean("dedicated", p.serverLevel().getServer().isDedicatedServer());
+        t.putInt("used", Imports.used(p));
+        t.putIntArray("rules", java.util.Arrays.stream(values).mapToInt(v -> v.get()).toArray());
+    }
+}

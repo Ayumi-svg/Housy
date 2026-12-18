@@ -68,7 +68,7 @@ final class BookScreen extends Screen {
     }
 
     void saveEdit(boolean reset) {
-        if (!admin || tab != 4 || houses.isEmpty()) return;
+        if (!(naming ? canRename : canPrice) || tab != 4 || houses.isEmpty()) return;
         if (reset ? !canReset() : !changedEntry()) return;
         var t = new CompoundTag();
         t.putString(
@@ -108,8 +108,14 @@ final class BookScreen extends Screen {
         var m = house();
         round(g, x - 64, y, 128, 13, TEAL);
         star(g, x - 59, y + 3, true);
-        center(g, "Owner or level 4 ops", x + 5, y + 3, CREAM_HI);
+        center(
+                g,
+                (naming ? "Rename" : "Prices") + " • " + SettingsPanel.LEVEL[rules[naming ? 1 : 2]],
+                x + 5,
+                y + 3,
+                CREAM_HI);
         for (int i = 0; i < 2; i++) {
+            if (i == 0 && !canPrice || i == 1 && !canRename) continue;
             int bx = x + (i == 0 ? -64 : 2);
             boolean active = naming == (i == 1);
             animate(g, bx, y + 16, 62, 18, mx >= bx && mx < bx + 62 && my >= y + 16 && my < y + 34);
@@ -172,8 +178,95 @@ final class BookScreen extends Screen {
         return super.keyPressed(key, scan, mods);
     }
 
+    final SettingsPanel settings = new SettingsPanel(this);
+    final net.minecraft.nbt.ListTag houses = new net.minecraft.nbt.ListTag();
+    boolean mine, confirm;
+    String restore = "";
+    int listY;
+
+    boolean managing() {
+        return tab == 7 || tab == 8;
+    }
+
+    boolean browsing() {
+        return tab == 0 || tab == 4 || managing();
+    }
+
+    int[] tabs() {
+        return Policy.tabs(canImport, admin, moderate);
+    }
+
+    int[] tools() {
+        return java.util.stream.IntStream.of(4, 3, 7, 8)
+                .filter(
+                        i ->
+                                i == 4 && (canRename || canPrice)
+                                        || i == 3 && canPrice
+                                        || i >= 7 && moderate)
+                .toArray();
+    }
+
+    void page(int next) {
+        tab = next;
+        confirm = false;
+        drag = false;
+        editorField.setFocused(false);
+        index = scroll = 0;
+        fillList();
+        select(index);
+    }
+
+    void addition() {
+        if (!browsing()) return;
+        String previous = houses.isEmpty() ? "" : house().getString("id");
+        restore = previous;
+        int first = scroll;
+        fillList();
+        if (houses.isEmpty()) return;
+        if (!house().getString("id").equals(previous)) select(index);
+        else scroll = Math.clamp(first, Math.max(0, index - rows + 1), index);
+    }
+
+    void fillList() {
+        houses.clear();
+        boolean hasMine = false;
+        for (var item : Client.houses) {
+            var m = (CompoundTag) item;
+            if (m.getBoolean("mine") && !m.getBoolean("review")) hasMine = true;
+            if (tab == 7
+                    ? m.getBoolean("review")
+                    : !m.getBoolean("review")
+                            && (tab != 8 || m.getBoolean("removable"))
+                            && (tab != 0 || !mine || m.getBoolean("mine"))) houses.add(m);
+        }
+        listY = tab == 0 && (hasMine || mine) ? 57 : 33;
+        rows = Math.max(1, (h - listY - 9) / 42);
+        if (houses.size() > rows) rows = Math.max(1, (h - listY - 27) / 42);
+        index = Math.clamp(index, 0, Math.max(0, houses.size() - 1));
+        for (int i = 0; i < houses.size(); i++)
+            if (houses.getCompound(i).getString("id").equals(restore)) {
+                index = i;
+                scroll = i;
+                break;
+            }
+        restore = "";
+        scroll = Math.clamp(scroll, 0, Math.max(0, houses.size() - rows));
+    }
+
+    BookScreen(BookScreen old) {
+        this();
+        if (java.util.Arrays.stream(tabs()).anyMatch(i -> i == old.tab)
+                || java.util.Arrays.stream(tools()).anyMatch(i -> i == old.tab)) tab = old.tab;
+        mine = old.mine;
+        if (!old.houses.isEmpty()) restore = old.house().getString("id");
+        settings.page = old.settings.page;
+        if (old.tab == 2 && canImport) file = old.file;
+        if (canPrice && canRename) naming = old.naming;
+    }
+
     BookScreen() {
         super(Component.literal("Housy"));
+        naming = !canPrice;
     }
 
     @Override
@@ -188,8 +281,8 @@ final class BookScreen extends Screen {
         left = (width - w) / 2;
         top = (height - h) / 2;
         split = w * 46 / 100;
-        rows = Math.max(1, (h - 42) / 42);
-        if (houses.size() > rows) rows = Math.max(1, (h - 60) / 42);
+        fillList();
+
         scroll = Math.clamp(scroll, 0, Math.max(0, houses.size() - rows));
         fixedCount = 0;
         for (int i = 0; i < houses.size(); i++)
@@ -217,6 +310,8 @@ final class BookScreen extends Screen {
     void select(int i) {
         if (houses.isEmpty()) return;
         index = i;
+        confirm = false;
+        if (!browsing()) return;
         if (tab == 4) {
             editSelected();
             return;
@@ -240,11 +335,19 @@ final class BookScreen extends Screen {
 
     void result(CompoundTag tag) {
         sending = false;
+        if (tag.contains("notice")) {
+            page(2);
+            file = null;
+            status = tag.getString("notice");
+            return;
+        }
         if (tag.contains("error")) {
-            tab = 2;
+            page(2);
             status = tag.getString("error");
             return;
         }
+        mine = false;
+        page(0);
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getString("id").equals(tag.getString("selected"))) {
                 tab = 0;
@@ -280,15 +383,15 @@ final class BookScreen extends Screen {
 
     @Override
     public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
-        if (admin && !sending && paths.size() == 1) {
-            tab = 2;
+        if (canImport && !sending && paths.size() == 1) {
+            page(2);
             file = paths.getFirst();
             status = "";
         }
     }
 
     void upload() {
-        if (file == null || sending || !admin) return;
+        if (file == null || sending || !canImport || (!moderate && used >= rules[5])) return;
         String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
         if (!Schematics.accepts(name)) {
             status = "Choose a supported schematic.";
@@ -331,7 +434,8 @@ final class BookScreen extends Screen {
     boolean canBuy() {
         return !houses.isEmpty()
                 && models.containsKey(house().getString("id"))
-                && (mc.player.isCreative() || bank >= house().getInt("price") - cash);
+                && ((rules[7] == 1 && mc.player.isCreative())
+                        || bank >= house().getInt("price") - cash);
     }
 
     void center(GuiGraphics g, String text, int x, int y, int color) {
@@ -393,9 +497,11 @@ final class BookScreen extends Screen {
         popIn(g, opened, w / 2, h / 2);
         wood(g, 0, 0, w, h);
         title(g, font, "Housy", 10, 12);
-        String[] labels = {"Homes", "Bank", "Import", "Prices", "Admin"};
-        for (int i = 0; i < (admin ? 5 : 2); i++) {
-            int x = 49 + i * 51;
+        String[] labels = {"Homes", "Bank", "Import", "Prices", "Edit", "Admin", "Settings"};
+        int slot = 0;
+        for (int i : tabs()) {
+            int x = 49 + slot++ * 51;
+            boolean current = tab == i || i == 5 && (tab == 3 || tab == 4 || managing());
             boolean hot = mx >= x && mx < x + 49 && my >= 6 && my < 26;
             animate(g, x, 6, 49, 20, hot);
             panel(
@@ -404,9 +510,9 @@ final class BookScreen extends Screen {
                     6,
                     49,
                     20,
-                    tab == i ? GOLD : hot ? CREAM_HI : CREAM,
-                    tab == i ? GOLD_HI : CREAM_HI,
-                    tab == i ? GOLD_LO : CREAM_LO);
+                    current ? GOLD : hot ? CREAM_HI : CREAM,
+                    current ? GOLD_HI : CREAM_HI,
+                    current ? GOLD_LO : CREAM_LO);
             center(g, labels[i], x + 24, 12, TEXT);
             pose.popPose();
         }
@@ -417,14 +523,47 @@ final class BookScreen extends Screen {
                             ? (bank / 1000000) + "M"
                             : bank >= 1000 ? (bank / 1000) + "k" : balance;
         int bx = w - font.width(balance) - 12;
-        if (!admin || bx >= 318) {
+        if (bx >= 60 + slot * 51) {
             gem(g, bx - 10, 13);
             title(g, font, balance, bx, 12);
         }
-        if ((tab != 0 && tab != 4) || houses.isEmpty()) {
-            card(g, 7, 31, w - 14, h - 40);
+        if (listY == 57 && tab == 0) {
+            button(
+                    g,
+                    8,
+                    31,
+                    split - 11,
+                    mine ? "My Builds • Show all" : "All homes • My Builds",
+                    true,
+                    mx,
+                    my);
+        }
+        if (!browsing() || houses.isEmpty()) {
+            card(g, 7, listY - 2, w - 14, h - listY - 7);
             int x = w / 2, y = (h - 176) / 2;
-            if (tab == 1) {
+            if (tab == 6) settings.layout(g, mx, my);
+            else if (tab == 5) {
+                center(g, "Catalogue administration", x, y + 38, TEAL);
+                int k = 0;
+                for (int tool : tools()) {
+                    String name =
+                            switch (tool) {
+                                case 4 -> "Edit houses";
+                                case 3 -> "Server prices";
+                                case 7 ->
+                                        "Review submissions • "
+                                                + Client.houses.stream()
+                                                        .filter(
+                                                                v ->
+                                                                        ((CompoundTag) v)
+                                                                                .getBoolean(
+                                                                                        "review"))
+                                                        .count();
+                                default -> "Remove structure";
+                            };
+                    button(g, x - 92, y + 56 + 26 * k++, 184, name, true, mx, my);
+                }
+            } else if (tab == 1) {
                 center(g, "Emerald Bank", x, y + 40, TEXT);
                 center(
                         g,
@@ -449,7 +588,16 @@ final class BookScreen extends Screen {
             } else if (tab == 2) {
                 center(g, "Import a house", x, y + 41, TEXT);
                 center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 56, TEXT_SOFT);
-                center(g, "Trusted files only • 8 MiB • Shared with server", x, y + 69, TEAL);
+                center(
+                        g,
+                        "8 MiB • "
+                                + (moderate ? "Shared" : Policy.MODES[rules[4]])
+                                + " • "
+                                + amount(rules[6])
+                                + " cells",
+                        x,
+                        y + 69,
+                        TEAL);
                 well(g, x - 130, y + 84, 260, 19, CREAM_LO);
                 center(
                         g,
@@ -465,12 +613,24 @@ final class BookScreen extends Screen {
                         x + 4,
                         y + 109,
                         126,
-                        "Import to server",
-                        file != null && !sending,
+                        !moderate && rules[4] == 2 ? "Submit for review" : "Import structure",
+                        file != null && !sending && (moderate || used < rules[5]),
                         mx,
                         my);
-                center(g, "config/housy/structures/", x, y + 135, TEXT_SOFT);
-                center(g, font.plainSubstrByWidth(status, w - 28), x, y + 149, RED_LO);
+                center(
+                        g,
+                        moderate
+                                ? "Shared with everyone"
+                                : "Your imports • " + used + " of " + rules[5],
+                        x,
+                        y + 135,
+                        TEXT_SOFT);
+                center(
+                        g,
+                        font.plainSubstrByWidth(status, w - 28),
+                        x,
+                        y + 149,
+                        status.startsWith("Submitted") ? TEAL : RED_LO);
             } else if (tab == 3) {
                 center(g, "Server prices", x, y + 43, TEXT);
                 center(g, "Automatic prices • currently " + percent + "%", x, y + 59, TEAL);
@@ -488,12 +648,20 @@ final class BookScreen extends Screen {
                             TEXT_SOFT);
                 button(g, x - 100, y + 125, 86, "Reset", draft != 100, mx, my);
                 button(g, x - 8, y + 125, 108, "Apply changes", draft != percent, mx, my);
-            } else center(g, "No homes loaded", x, h / 2, TEXT);
+            } else
+                center(
+                        g,
+                        tab == 7
+                                ? "No submissions waiting"
+                                : tab == 8 ? "No imports to remove" : "No homes loaded",
+                        x,
+                        h / 2,
+                        TEXT);
         } else {
-            well(g, 6, 30, split - 5, h - 39, WOOD_DEEP);
+            well(g, 6, listY - 3, split - 5, h - listY - 6, WOOD_DEEP);
             for (int i = 0; i < rows && i + scroll < houses.size(); i++) {
                 var m = houses.getCompound(i + scroll);
-                int y = 33 + i * 42;
+                int y = listY + i * 42;
                 boolean active = index == i + scroll;
                 boolean hot = mx >= 8 && mx < split && my >= y && my < y + 40;
                 animate(g, 8, y, split - 11, 40, hot);
@@ -509,11 +677,15 @@ final class BookScreen extends Screen {
                 text(
                         g,
                         font,
-                        font.plainSubstrByWidth(m.getString("name"), split - 31),
+                        font.plainSubstrByWidth(
+                                m.getString("name"), split - (m.getBoolean("fresh") ? 51 : 31)),
                         14,
                         y + 5,
                         active ? TEXT_LIGHT : TEXT);
-                if (active) star(g, split - 15, y + 5, true);
+                if (m.getBoolean("fresh")) {
+                    round(g, split - 33, y + 3, 26, 12, GOLD);
+                    center(g, "NEW", split - 20, y + 5, TEXT);
+                } else if (active) star(g, split - 15, y + 5, true);
                 String dim =
                         m.getInt("w")
                                 + "×"
@@ -540,7 +712,7 @@ final class BookScreen extends Screen {
             }
             if (houses.size() > rows) {
                 boolean more = scroll + rows < houses.size();
-                int cy = (33 + rows * 42 + h - 9) / 2;
+                int cy = (listY + rows * 42 + h - 9) / 2;
                 String hint = more ? "Scroll down for more" : "Back to top";
                 int cx = split / 2;
                 int arrow = cx - font.width(hint) / 2 - 6;
@@ -551,9 +723,9 @@ final class BookScreen extends Screen {
                 center(g, hint, cx + 6, cy - 4, CREAM_HI);
                 g.fill(
                         split - 2,
-                        33 + scroll * rows * 42 / houses.size(),
+                        listY + scroll * rows * 42 / houses.size(),
                         split,
-                        33 + (scroll + rows) * rows * 42 / houses.size(),
+                        listY + (scroll + rows) * rows * 42 / houses.size(),
                         GOLD);
             }
             int mid = (w + split) / 2;
@@ -597,12 +769,51 @@ final class BookScreen extends Screen {
                     g.pose().popPose();
                 }
             }
+            if (model != null && house().getBoolean("fresh")) {
+                house().remove("fresh");
+                request("seen", house().getString("id"));
+            }
+            if (managing()) {
+                String prompt =
+                        confirm
+                                ? (tab == 7 ? "Decline submission?" : "Archive this import?")
+                                : "From " + house().getString("uploader");
+                if (!confirm && house().getInt("replaced") > 0)
+                    prompt += " • " + house().getInt("replaced") + " skipped";
+                center(
+                        g,
+                        font.plainSubstrByWidth(prompt, w - split - 24),
+                        mid,
+                        h - 51,
+                        confirm ? RED_LO : TEAL);
+                int bw = (w - split - 28) / 2;
+                button(
+                        g,
+                        split + 10,
+                        h - 36,
+                        bw,
+                        confirm ? "Cancel" : tab == 7 ? "Approve" : "Back",
+                        true,
+                        mx,
+                        my);
+                button(
+                        g,
+                        split + 15 + bw,
+                        h - 36,
+                        bw,
+                        confirm ? "Confirm" : tab == 7 ? "Decline" : "Remove",
+                        true,
+                        mx,
+                        my);
+                pose.popPose();
+                return;
+            }
             int n = house().getInt("replaced");
             center(
                     g,
                     n > 0
                             ? n + " blocks skipped"
-                            : mc.player.isCreative()
+                            : (rules[7] == 1 && mc.player.isCreative())
                                     ? "Creative • free"
                                     : "Available  " + amount(bank + cash),
                     mid,
@@ -661,7 +872,7 @@ final class BookScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (tab == 0 && x > left + split && x < left + w) {
+        if ((tab == 0 || managing()) && x > left + split && x < left + w) {
             zoom = Math.clamp(zoom + (float) dy * .12f, .5f, 3f);
             return true;
         }
@@ -673,7 +884,12 @@ final class BookScreen extends Screen {
     public boolean mouseClicked(double x, double y, int button) {
         x -= left;
         y -= top;
-        if (button == 1 && tab == 0 && x > split && x < w && y >= 30 && y < h - 55) {
+        if (button == 1
+                && (tab == 0 || managing())
+                && x > split
+                && x < w
+                && y >= 30
+                && y < h - 55) {
             manual = false;
             zoom = 1;
             pitch = 28;
@@ -685,16 +901,35 @@ final class BookScreen extends Screen {
         py = y;
         pressed = net.minecraft.Util.getMillis();
         if (y < 30) {
-            if (x >= 49 && x < 49 + (admin ? 5 : 2) * 51 && y >= 6 && y < 26) {
-                tab = (int) (x - 49) / 51;
-                editorField.setFocused(false);
-                if (tab == 4 || tab == 0) select(index);
-            }
+            int slot = (int) (x - 49) / 51;
+            if (x >= 49 && slot < tabs().length && y >= 6 && y < 26) page(tabs()[slot]);
+        } else if (tab == 6) {
+            settings.layout(null, (int) x, (int) y);
+        } else if (tab == 5) {
+            double row = y - (h - 176) / 2 - 56;
+            if (Math.abs(x - w / 2) < 92 && row >= 0 && row % 26 < 20 && row / 26 < tools().length)
+                page(tools()[(int) row / 26]);
+        } else if (tab == 0 && listY == 57 && x < split && y < 53) {
+            mine = !mine;
+            page(0);
+        } else if (managing() && x >= split) {
+            if (houses.isEmpty()) return true;
+            if (y >= h - 36 && y < h - 16) {
+                int bw = (w - split - 28) / 2;
+                if (x >= split + 10 && x < split + 10 + bw) {
+                    if (confirm) confirm = false;
+                    else if (tab == 7) request("approve", house().getString("id"));
+                    else page(5);
+                } else if (x >= split + 15 + bw && x < split + 15 + 2 * bw) {
+                    if (confirm) request("remove", house().getString("id"));
+                    else confirm = true;
+                }
+            } else if (y < h - 55) drag = true;
         } else if (tab == 4 && x >= split) {
             if (!admin || houses.isEmpty()) return true;
             double dx = x - middle(), dy = y - editorY();
             if (dy >= 16 && dy < 34 && Math.abs(dx) <= 64 && Math.abs(dx) >= 2) {
-                if (naming != (dx > 0)) {
+                if ((dx > 0 ? canRename : canPrice) && naming != (dx > 0)) {
                     naming = dx > 0;
                     editSelected();
                 }
@@ -710,9 +945,9 @@ final class BookScreen extends Screen {
                 if (dx >= -64 && dx < -3) saveEdit(false);
                 if (dx >= 2 && dx < 64) saveEdit(true);
             }
-        } else if (tab != 0 && tab != 4) {
+        } else if (!browsing()) {
             y -= (h - 176) / 2;
-            if (tab == 3 && admin) {
+            if (tab == 3 && canPrice) {
                 double dx = x - w / 2;
                 if (y >= 77 && y < 97 && Math.abs(dx) >= 43 && Math.abs(dx) < 99)
                     draft = Math.clamp(draft + (dx > 0 ? 5 : -5), 25, 200);
@@ -740,8 +975,8 @@ final class BookScreen extends Screen {
                 if (x < w / 2 - 4) choose();
                 else if (x >= w / 2 + 4) upload();
             }
-        } else if (x < split && y >= 33) {
-            int row = (int) (y - 33) / 42;
+        } else if (x < split && y >= listY) {
+            int row = (int) (y - listY) / 42;
             if (row < rows && scroll + row < houses.size()) select(scroll + row);
             else if (houses.size() > rows && y < h - 9)
                 scroll =

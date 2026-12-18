@@ -2,11 +2,11 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.6.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.7.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Try a home in Creative
 
-Search for **House Catalogue** in Creative or look in Tools & Utilities. Every Creative player can build without paying, including on multiplayer servers. Prices remain visible for comparison. The server checks game mode again on confirmation. Clearance, distance and world protection rules still apply.
+Search for **House Catalogue** in Creative or look in Tools & Utilities. By default, every Creative player can build without paying, including on multiplayer servers. Prices remain visible for comparison. The server checks game mode again on confirmation. Clearance, distance and world protection rules still apply.
 
 ## Buy a home
 
@@ -38,7 +38,7 @@ Tap for one step or hold a movement key for repeat. The preview uses block-sized
 
 **Red areas mark house blocks that would be skipped.** Housy only places blocks in air. Existing blocks, plants, fluids and containers stay in place. Obstacles in empty rooms do not count. A blocked doorway, missing wall or unsupported roof can make the result unusable. Normal Minecraft physics still apply after placement.
 
-When the house overlaps an obstacle, the server shows a warning with the number of skipped blocks and the cost. Choose **Reposition** or press Esc to keep adjusting without paying. Choose **Build anyway** to accept the incomplete house for the **full listed price** (free in Creative). Confirmation expires after 60 seconds at normal tick speed. The server checks the site again and warns again if a different set of blocks would be skipped.
+With partial builds enabled, when the house overlaps an obstacle, the server shows a warning with the number of skipped blocks and the cost. Choose **Reposition** or press Esc to keep adjusting without paying. Choose **Build anyway** to accept the incomplete house for the **full listed price** (free in Creative by default). Confirmation expires after 60 seconds at normal tick speed. The server checks the site again and warns again if a different set of blocks would be skipped.
 
 A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The origin must be within 48 blocks by default. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
 
@@ -71,9 +71,32 @@ To supply a verified credit, set `"author"` on the structure's entry in `config/
 
 ## Add houses
 
+### Server settings and permissions
+
+The world owner and level-4 operators see **Settings**. Everyone else starts with **Homes** and **Bank**. **Import** appears with upload permission. Granting upload access alone never grants **Admin** or **Settings**. Lower-level operators who receive price or rename access see only their authorized editing tools in **Admin**.
+
+1. Open **Settings → Access** and choose who can import, rename, set prices and run `/housy reload`. Defaults are level 4 for imports and editing and level 2 for reloading. Access includes higher levels. **Owner only** is available in integrated worlds. Dedicated servers use operator levels. **Disabled** stops all GUI imports.
+2. Under **Imports**, choose a mode for future player uploads, set the per-player limit (default 10, range 1–100) and set the volume limit (default 500,000 cells, applies to all GUI uploads). Volume includes air. Existing builds retain their visibility. Lowering the quota keeps existing builds.
+3. Under **Building**, adjust free Creative placement, partial builds and distance (default 48 blocks). Hold Shift for single-unit adjustments.
+4. Click **Save changes** to apply the draft to the server and persist it in `housy-server.toml`. **Reset defaults** changes the draft until you save. Changing settings refreshes clients and cancels active placement previews.
+
 ### From the catalogue
 
-The world owner and level-4 operators can use **Import → Choose file** or drop a single supported schematic onto the catalogue. Check the filename, then click **Import to server**. The host stores a copy in `config/housy/structures/` and refreshes everyone's catalogue immediately. Uploads are limited to 8 MiB and existing names cannot be overwritten. Use simple filenames like `spruce_retreat.nbt`. Letters are lowercased and spaces become underscores.
+Choose **Import → Choose file** or drop one supported file onto the book. Check the mode and quota, then import or submit for review. Use a distinct filename up to 80 characters before the extension. Uploads are limited to 8 MiB and 256 blocks per axis. The server prices builds automatically.
+
+| Player mode | Who sees the build |
+| --- | --- |
+| Personal (default when enabled) | Only its uploader can preview or buy it. Use **My Builds** in Homes to filter your uploads. |
+| Shared | Everyone receives the listing immediately, including open catalogues and future joiners. A gold **NEW** badge stays until the first preview. |
+| Approval | Moderators can preview it in **Admin → Review submissions**. Approval shares it with everyone. Declining archives the file. |
+
+Owners and level-4 operators upload directly to the shared catalogue and are exempt from the player quota. Online moderators receive submission and sharing notices. **Admin → Remove structure** archives shared imports after confirmation. Bundled builds are protected. Removing a listing leaves previously placed buildings intact. Personal imports are private and cannot be moderated through the shared list.
+
+GUI uploads live inside the world's `housy` folder, grouped by mode. Keep the filenames intact because they identify the upload and owner. Removed GUI files go to the world's `housy/archive`. Earlier server-folder imports remain shared and go to `config/housy/archive` on removal. To retire a personal upload, an administrator can move the file from the world's `housy/Personal` folder outside the scanned folders and reload. Back up both the world and the server configuration.
+
+Player uploads count across all three modes, including pending submissions. The server enforces a five-second upload cooldown at normal tick speed. It strips stored inventories and block entity data, rejects hazardous blocks such as command blocks and TNT, and omits materials outside its vanilla building palette. Check the skipped count before buying. This can affect decorations and machinery. Auto-pricing uses size and count, so consider **Approval** for public survival servers. A personal listing still places real blocks in the world.
+
+### Trusted administrator files
 
 Use only trusted files. Housy reads raw, gzip and zlib Java structure NBT. Older versions go through Minecraft's structure data fixer. Unknown blocks, including missing modded furniture, are omitted along with any attached block entity data. The catalogue reports the number skipped. The original file is unchanged. Newer structures are best effort. Unsupported properties or container items can be lost. Supported inputs include the following.
 
@@ -90,7 +113,7 @@ Conversion of the three non-vanilla formats imports block geometry and states on
 
 1. Export a supported schematic. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
 2. Optionally put a PNG of the same name beside it (up to 800,000 bytes) for a static preview.
-3. Run `/housy reload` as an operator (level 2). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
+3. Run `/housy reload` with reload permission (level 2 by default). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
 
 Optional `config/housy/overrides.json` uses filenames without extensions, including relative folders with forward slashes. Each field is optional. The Y offset changes the starting preview height.
 
@@ -106,17 +129,17 @@ with base 500, weights 1 and 0.02, exponent 1.4. Air variants and structure void
 
 ### Adjust server prices
 
-Open **Prices** as the owner or a level-4 operator. Choose 25% to 200% in five-point steps, then select **Apply to all**. Reset selects 100% and still requires Apply. The server saves `pricePercent` to its Housy configuration, recalculates the automatic quotes before rounding and refreshes all catalogues. Explicit price overrides are preserved. Existing placements are cancelled on refresh to prevent purchases at stale prices.
+Open **Admin → Server prices** with price permission. Choose 25% to 200% in five-point steps, then select **Apply to all**. Reset selects 100% and still requires Apply. The server saves `pricePercent` to its Housy configuration, recalculates the automatic quotes before rounding and refreshes all catalogues. Explicit price overrides are preserved. Existing placements are cancelled on refresh to prevent purchases at stale prices.
 
 ### Set one house’s price
 
-The world owner and level-4 operators can open **Admin → Fixed price**. Choose a house from the list, click its emerald amount, type a whole number from 1 to 2,000,000,000, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes only that price and restores the current calculated amount, including the server percentage.
+Open **Admin → Edit houses → Fixed price** with price permission. Choose a house from the list, click its emerald amount, type a whole number from 1 to 2,000,000,000, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes only that price and restores the current calculated amount, including the server percentage.
 
 The server saves changes in `config/housy/overrides.json` and refreshes every connected catalogue immediately. Changes to prices cancel active placement previews. If you edit that file by hand, run `/housy reload` before making further changes in the editor. Existing names, Y offsets and unrelated entries are preserved.
 
 ### Rename a house
 
-Select **Admin → Rename**, choose a house, click the name field and enter up to 48 characters. Press Enter or **Save**. **Reset** restores the name derived from the schematic filename. The world owner and level-4 operators have access. Creative mode alone does not grant editing permission.
+Select **Admin → Edit houses → Rename**, choose a house, click the name field and enter up to 48 characters. Press Enter or **Save**. **Reset** restores the name derived from the schematic filename. The world owner and level-4 operators have access by default. Creative mode alone does not grant editing permission.
 
 The server saves display names in `config/housy/overrides.json` and updates the catalogue for everyone. The schematic ID, filename, thumbnail, price and placement offset stay the same.
 

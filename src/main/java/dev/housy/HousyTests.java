@@ -237,33 +237,209 @@ public class HousyTests {
     }
 
     @GameTest(template = "test")
-    public static void importAccess(GameTestHelper h) throws Exception {
-        var testAdmin =
-                new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "Architect")) {
-                    @Override
-                    public boolean hasPermissions(int level) {
-                        return level <= 4;
-                    }
-                };
-        var id = "test_" + UUID.randomUUID();
-        var path = Catalogue.dir.resolve("structures").resolve(id + ".nbt");
+    public static void catalogueTabs(GameTestHelper h) {
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(false, false, false), new int[] {0, 1}),
+                "Default player tabs");
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(true, false, false), new int[] {0, 1, 2}),
+                "Import permission grants extra tabs");
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(false, true, false), new int[] {0, 1, 5}),
+                "Delegated editor tabs");
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(true, true, true), new int[] {0, 1, 2, 5, 6}),
+                "Moderator tabs");
+        h.succeed();
+    }
+
+    static FakePlayer moderator(GameTestHelper h) {
+        return new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "Architect")) {
+            @Override
+            public boolean hasPermissions(int level) {
+                return level <= 4;
+            }
+        };
+    }
+
+    static CompoundTag sampleUpload(String material) throws Exception {
+        var root = new CompoundTag();
+        root.put("size", Schematics.vec(1, 1, 1));
+        var palette = new ListTag();
+        var state = new CompoundTag();
+        state.putString("Name", material);
+        palette.add(state);
+        root.put("palette", palette);
+        var blocks = new ListTag();
+        var b = new CompoundTag();
+        b.put("pos", Schematics.vec(0, 0, 0));
+        b.putInt("state", 0);
+        var attached = new CompoundTag();
+        attached.putString("CustomName", "secret");
+        b.put("nbt", attached);
+        blocks.add(b);
+        root.put("blocks", blocks);
+        root.putInt("DataVersion", 3955);
         var data = new java.io.ByteArrayOutputStream();
-        NbtIo.writeCompressed(fixture(h).template().save(new CompoundTag()), data);
+        NbtIo.writeCompressed(root, data);
         var msg = new CompoundTag();
-        msg.putString("id", id);
+        msg.putString("id", "test_home");
         msg.putByteArray("data", data.toByteArray());
         msg.putBoolean("last", true);
+        return msg;
+    }
+
+    static String imported(FakePlayer p) {
+        return Imports.entries.entrySet().stream()
+                .filter(e -> p.getUUID().equals(e.getValue().owner()))
+                .findFirst()
+                .orElseThrow()
+                .getKey();
+    }
+
+    static void cleanup(FakePlayer p) throws Exception {
+        for (var id : java.util.List.copyOf(Imports.entries.keySet())) {
+            if (p.getUUID().equals(Imports.entries.get(id).owner())) {
+                Files.deleteIfExists(Imports.entries.remove(id).path());
+                Catalogue.houses.remove(id);
+            }
+        }
+    }
+
+    @GameTest(template = "test")
+    public static void importAccess(GameTestHelper h) throws Exception {
+        var mod = moderator(h);
+        var p = player(h);
         try {
-            Imports.receive(player(h), msg);
-            h.assertTrue(!Files.exists(path), "Unprivileged upload");
-            Imports.receive(testAdmin, msg);
-            h.assertTrue(Files.exists(path) && Catalogue.houses.containsKey(id), "Import missing");
-            msg.putByteArray("data", new byte[] {0});
-            Imports.receive(testAdmin, msg);
-            h.assertTrue(Files.size(path) == data.size(), "Import overwrote a file");
+            var msg = sampleUpload("minecraft:stone");
+            Imports.receive(p, msg);
+            h.assertTrue(Imports.used(p) == 0, "Unprivileged upload");
+            Imports.receive(mod, msg);
+            var id = imported(mod);
+            var entry = Imports.entries.get(id);
+            h.assertTrue(
+                    Files.exists(entry.path()) && Imports.visible(p, id, false),
+                    "Moderator upload missing");
+            Imports.receive(mod, msg);
+            h.assertTrue(Imports.used(mod) == 1, "Duplicate upload");
+            Imports.moderate(p, id, false);
+            h.assertTrue(Files.exists(entry.path()), "Unauthorized removal");
+            Imports.moderate(mod, id, false);
+            h.assertTrue(
+                    !Catalogue.houses.containsKey(id) && !Files.exists(entry.path()),
+                    "Removal failed");
+            Imports.moderate(mod, "lighthouse", false);
+            h.assertTrue(Catalogue.houses.containsKey("lighthouse"), "Removed a bundled structure");
         } finally {
-            Files.deleteIfExists(path);
-            Catalogue.houses.remove(id);
+            cleanup(mod);
+            cleanup(p);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void playerImports(GameTestHelper h) throws Exception {
+        var mod = moderator(h);
+        var p = player(h);
+        var other = player(h);
+        try {
+            Policy.values[0].set(0);
+            Policy.values[5].set(1);
+            for (int mode = 0; mode < 3; mode++) {
+                Policy.values[4].set(mode);
+                Imports.cooldown.clear();
+                var msg = sampleUpload("minecraft:chest");
+                Imports.receive(p, msg);
+                String id = imported(p);
+                var entry = Imports.entries.get(id);
+                h.assertTrue(
+                        !Catalogue.houses
+                                .get(id)
+                                .template()
+                                .save(new CompoundTag())
+                                .toString()
+                                .contains("secret"),
+                        "Untrusted container data");
+                Imports.cooldown.clear();
+                msg.putString("id", "another_home");
+                Imports.receive(p, msg);
+                h.assertTrue(Imports.used(p) == 1, "Exceeded quota");
+                Catalogue.houses.remove(id);
+                Imports.entries.remove(id);
+                Imports.load(h.getLevel().getServer());
+                h.assertTrue(Imports.entries.get(id).equals(entry), "Lost metadata on reload");
+                h.assertTrue(
+                        Imports.visible(p, id, false) == (mode != 2)
+                                && Imports.visible(other, id, true) == (mode == 1),
+                        "Visibility");
+                if (mode == 0)
+                    h.assertTrue(!Imports.visible(mod, id, true), "Leaked private build");
+                if (mode == 2) {
+                    h.assertTrue(
+                            Imports.visible(mod, id, true) && !Imports.visible(mod, id, false),
+                            "Review access");
+                    Imports.moderate(other, id, true);
+                    h.assertTrue(!Imports.visible(other, id, false), "Unauthorized approval");
+                    Imports.moderate(mod, id, true);
+                    h.assertTrue(Imports.visible(other, id, false), "Approval failed");
+                }
+                if (mode != 0) {
+                    var copy = Catalogue.houses.get(id).meta().copy();
+                    Imports.describe(other, copy);
+                    h.assertTrue(copy.getBoolean("fresh"), "Missing badge");
+                    Imports.seen(other, id);
+                    var checked = Catalogue.houses.get(id).meta().copy();
+                    Imports.describe(other, checked);
+                    h.assertTrue(!checked.getBoolean("fresh"), "Badge remained");
+                }
+                cleanup(p);
+            }
+            Imports.cooldown.clear();
+            Imports.receive(p, sampleUpload("minecraft:command_block"));
+            h.assertTrue(Imports.used(p) == 0, "Unsafe block");
+        } finally {
+            for (int i : new int[] {0, 4, 5}) Policy.values[i].set(Policy.DEFAULT[i]);
+            cleanup(p);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void serverRules(GameTestHelper h) {
+        var mod = moderator(h);
+        var p = player(h);
+        var data = Policy.DEFAULT.clone();
+        data[0] = 0;
+        h.assertTrue(!Policy.save(p, data) && !Policy.permits(p, 0), "Privilege escalation");
+        data[9] = 999;
+        h.assertTrue(
+                !Policy.save(mod, data) && !Policy.permits(p, 0),
+                "Invalid rules partially applied");
+        try {
+            data[9] = 24;
+            data[7] = 0;
+            data[8] = 0;
+            h.assertTrue(
+                    Policy.save(mod, data)
+                            && Policy.permits(p, 0)
+                            && !Policy.permits(p, 1)
+                            && !Policy.permits(p, 2)
+                            && Housy.RANGE.get() == 24,
+                    "Permission mixup");
+            p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+            h.assertTrue(!Policy.free(p), "Free placement enabled");
+            var origin = h.absolutePos(new BlockPos(11, 2, 2));
+            p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+            h.getLevel()
+                    .setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.STONE.defaultBlockState());
+            var result = Placement.attempt(p, fixture(h), origin, 1, false, null);
+            h.assertTrue(
+                    !result.built()
+                            && result.token() == null
+                            && result.message().contains("obstructed"),
+                    "Partial build offered");
+        } finally {
+            Policy.save(mod, Policy.DEFAULT);
         }
         h.succeed();
     }

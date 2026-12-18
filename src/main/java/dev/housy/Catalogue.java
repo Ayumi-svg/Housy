@@ -49,6 +49,7 @@ final class Catalogue {
     static void scan(MinecraftServer server) {
         revision++;
         houses.clear();
+        Imports.entries.clear();
         overrides = new JsonObject();
         Path folder = dir.resolve("structures"), file = dir.resolve("overrides.json");
         try {
@@ -77,15 +78,21 @@ final class Catalogue {
                                 String rel = folder.relativize(p).toString().replace('\\', '/');
                                 String key = rel.substring(0, rel.lastIndexOf(46));
                                 Path png = folder.resolve(key + ".png");
+                                if (key.startsWith("@")) return;
+                                var before = houses.get(key);
                                 read(
                                         server,
                                         key,
                                         () -> Files.newInputStream(p),
                                         Files.exists(png) ? () -> Files.newInputStream(png) : null);
+                                if (houses.get(key) != before)
+                                    Imports.entries.put(
+                                            key, new Imports.Entry(p, null, "Server", 1));
                             });
         } catch (IOException e) {
             LogUtils.getLogger().warn("Cannot scan {}", folder, e);
         }
+        Imports.load(server);
     }
 
     interface Source {
@@ -115,6 +122,12 @@ final class Catalogue {
 
     static House parse(MinecraftServer server, String key, Source data, Source image)
             throws IOException {
+        return parse(server, key, data, image, false);
+    }
+
+    static House parse(
+            MinecraftServer server, String key, Source data, Source image, boolean playerUpload)
+            throws IOException {
         try (var stream = new BufferedInputStream(data.open())) {
             stream.mark(2);
             int magic = stream.read();
@@ -141,6 +154,9 @@ final class Catalogue {
             int current =
                     net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion();
             root.remove("entities");
+            if (playerUpload) {
+                for (var block : root.getList("blocks", 10)) ((CompoundTag) block).remove("nbt");
+            }
             if (version < current) {
                 try {
                     root =
@@ -162,10 +178,47 @@ final class Catalogue {
             }
             root.remove("entities");
             ListTag palette = root.getList("palette", 10), blocks = root.getList("blocks", 10);
+            if (playerUpload && (palette.size() > 4096 || w * h * l > Policy.get(6)))
+                throw new IOException("Above server structure size limit");
             var replaced = new BitSet();
             int substitutions = 0;
             for (int i = 0; i < palette.size(); i++) {
                 var id = ResourceLocation.parse(palette.getCompound(i).getString("Name"));
+                if (playerUpload) {
+                    if (id.getPath().length() > 128
+                            || id.getPath().contains("command_block")
+                            || Set.of(
+                                            "structure_block",
+                                            "jigsaw",
+                                            "tnt",
+                                            "spawner",
+                                            "lava",
+                                            "fire",
+                                            "end_portal",
+                                            "bedrock",
+                                            "barrier")
+                                    .contains(id.getPath()))
+                        throw new IOException("Restricted block in player upload");
+                    if (!id.getNamespace().equals("minecraft") || !Imports.safe(id.getPath())) {
+                        var air = new CompoundTag();
+                        air.putString("Name", "minecraft:air");
+                        palette.set(i, air);
+                        replaced.set(i);
+                        continue;
+                    }
+                    var state = palette.getCompound(i);
+                    var clean = new CompoundTag();
+                    clean.putString("Name", id.toString());
+                    var props = state.getCompound("Properties");
+                    if (props.size() > 32) throw new IOException("Invalid block properties");
+                    for (String k : props.getAllKeys())
+                        if (k.length() > 64
+                                || !props.contains(k, 8)
+                                || props.getString(k).length() > 64)
+                            throw new IOException("Invalid block properties");
+                    if (!props.isEmpty()) clean.put("Properties", props);
+                    palette.set(i, clean);
+                }
                 if (!BuiltInRegistries.BLOCK.containsKey(id)) {
                     LogUtils.getLogger().warn("{}: omitting {}", key, id);
                     var fallback = new CompoundTag();
@@ -175,7 +228,8 @@ final class Catalogue {
                 }
             }
             var seen = new BitSet();
-            for (int i = blocks.size() - 1; i >= 0; i--) {
+            var kept = new ListTag();
+            for (int i = 0; i < blocks.size(); i++) {
                 var block = blocks.getCompound(i);
                 int state = block.getInt("state");
                 if (state < 0 || state >= palette.size())
@@ -187,7 +241,7 @@ final class Catalogue {
                 String name = palette.getCompound(state).getString("Name");
                 if (Set.of("air", "cave_air", "void_air", "structure_void")
                         .contains(name.replace("minecraft:", ""))) {
-                    blocks.remove(i);
+
                     continue;
                 }
                 var pos = block.getList("pos", 3);
@@ -204,8 +258,11 @@ final class Catalogue {
                         || z >= l
                         || seen.get(index)) throw new IOException("Invalid block position");
                 seen.set(index);
+                kept.add(block);
             }
-            if (blocks.isEmpty()) throw new IOException("Empty structure");
+            blocks = kept;
+            root.put("blocks", kept);
+            if (blocks.isEmpty()) throw new IOException("No supported building blocks");
             var template = new StructureTemplate();
             template.load(server.registryAccess().lookupOrThrow(Registries.BLOCK), root);
             var meta = new CompoundTag();
