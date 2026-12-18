@@ -62,6 +62,28 @@ public class Housy {
                                     .serialize(Codec.LONG)
                                     .copyOnDeath()
                                     .build());
+    static final Supplier<AttachmentType<Set<String>>> FAVORITES =
+            TYPES.register(
+                    "favorites",
+                    () ->
+                            AttachmentType.builder(() -> Set.<String>of())
+                                    .serialize(
+                                            Codec.STRING.listOf().xmap(Set::copyOf, List::copyOf))
+                                    .copyOnDeath()
+                                    .build());
+
+    static boolean favorite(ServerPlayer p, String id, boolean save) {
+        if (!Catalogue.houses.containsKey(id) || !Imports.visible(p, id, false)) return false;
+        var current = p.getData(FAVORITES.get());
+        if (current.contains(id) != save) {
+            var next = new HashSet<>(current);
+            if (save) next.add(id);
+            else next.remove(id);
+            p.setData(FAVORITES.get(), Set.copyOf(next));
+        }
+        return true;
+    }
+
     static final ModConfigSpec.Builder CONFIG = new ModConfigSpec.Builder();
     static final ModConfigSpec.DoubleValue BASE =
             CONFIG.defineInRange("basePrice", 500d, 1, 1000000);
@@ -152,7 +174,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("7");
+        var reg = event.registrar("8");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -233,6 +255,16 @@ public class Housy {
         var house = Catalogue.houses.get(id);
         if (action.equals("import")) {
             Imports.receive(p, tag);
+            return;
+        }
+        if (action.equals("favorite") || action.equals("unfavorite")) {
+            boolean save = action.equals("favorite");
+            if (favorite(p, id, save)) {
+                var reply = message("favorite");
+                reply.putString("id", id);
+                reply.putBoolean("favorite", save);
+                send(p, reply);
+            }
             return;
         }
         if (action.equals("seen")) {

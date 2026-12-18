@@ -180,7 +180,39 @@ final class BookScreen extends Screen {
 
     final SettingsPanel settings = new SettingsPanel(this);
     final net.minecraft.nbt.ListTag houses = new net.minecraft.nbt.ListTag();
-    boolean mine, confirm;
+    boolean confirm;
+    HomeFilter filter = HomeFilter.ALL;
+    HomeFilter[] filters = HomeFilter.values();
+
+    int filterEdge(int i) {
+        return 8 + i * (split - 9) / filters.length;
+    }
+
+    void drawFilters(GuiGraphics g, int mx, int my) {
+        for (int i = 0; i < filters.length; i++) {
+            var choice = filters[i];
+            int leftEdge = filterEdge(i), width = filterEdge(i + 1) - leftEdge - 2;
+            boolean hot = mx >= leftEdge && mx < leftEdge + width && my >= 31 && my < 51;
+            boolean active = filter == choice;
+            animate(g, leftEdge, 31, width, 20, hot);
+            panel(
+                    g,
+                    leftEdge,
+                    31,
+                    width,
+                    20,
+                    active ? GOLD : hot ? CREAM_HI : CREAM,
+                    active ? GOLD_HI : CREAM_HI,
+                    active ? GOLD_LO : CREAM_LO);
+            var pose = g.pose();
+            pose.translate(leftEdge + width / 2, 41, 0);
+            float scale = Math.min(1f, (width - 5f) / font.width(choice.label));
+            pose.scale(scale, scale, 1);
+            center(g, choice.label, 0, -4, TEXT);
+            pose.popPose();
+        }
+    }
+
     String restore = "";
     int listY;
 
@@ -229,17 +261,25 @@ final class BookScreen extends Screen {
 
     void fillList() {
         houses.clear();
-        boolean hasMine = false;
+        boolean showImports =
+                canImport
+                        || Client.houses.stream()
+                                .anyMatch(v -> ((CompoundTag) v).getBoolean("mine"));
+        filters =
+                showImports
+                        ? HomeFilter.values()
+                        : new HomeFilter[] {HomeFilter.ALL, HomeFilter.FAVORITES};
+        if (!showImports && filter == HomeFilter.IMPORTS) filter = HomeFilter.ALL;
         for (var item : Client.houses) {
             var m = (CompoundTag) item;
-            if (m.getBoolean("mine") && !m.getBoolean("review")) hasMine = true;
+
             if (tab == 7
                     ? m.getBoolean("review")
                     : !m.getBoolean("review")
                             && (tab != 8 || m.getBoolean("removable"))
-                            && (tab != 0 || !mine || m.getBoolean("mine"))) houses.add(m);
+                            && (tab != 0 || filter.matches(m))) houses.add(m);
         }
-        listY = tab == 0 && (hasMine || mine) ? 57 : 33;
+        listY = tab == 0 ? 57 : 33;
         rows = Math.max(1, (h - listY - 9) / 42);
         if (houses.size() > rows) rows = Math.max(1, (h - listY - 27) / 42);
         index = Math.clamp(index, 0, Math.max(0, houses.size() - 1));
@@ -257,7 +297,7 @@ final class BookScreen extends Screen {
         this();
         if (java.util.Arrays.stream(tabs()).anyMatch(i -> i == old.tab)
                 || java.util.Arrays.stream(tools()).anyMatch(i -> i == old.tab)) tab = old.tab;
-        mine = old.mine;
+        filter = old.filter;
         if (!old.houses.isEmpty()) restore = old.house().getString("id");
         settings.page = old.settings.page;
         if (old.tab == 2 && canImport) file = old.file;
@@ -346,7 +386,7 @@ final class BookScreen extends Screen {
             status = tag.getString("error");
             return;
         }
-        mine = false;
+        filter = HomeFilter.ALL;
         page(0);
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getString("id").equals(tag.getString("selected"))) {
@@ -489,6 +529,7 @@ final class BookScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
         super.render(g, mx, my, partial);
+        String favoriteTip = null;
         mx -= left;
         my -= top;
         var pose = g.pose();
@@ -527,17 +568,7 @@ final class BookScreen extends Screen {
             gem(g, bx - 10, 13);
             title(g, font, balance, bx, 12);
         }
-        if (listY == 57 && tab == 0) {
-            button(
-                    g,
-                    8,
-                    31,
-                    split - 11,
-                    mine ? "My Builds • Show all" : "All homes • My Builds",
-                    true,
-                    mx,
-                    my);
-        }
+        if (tab == 0) drawFilters(g, mx, my);
         if (!browsing() || houses.isEmpty()) {
             card(g, 7, listY - 2, w - 14, h - listY - 7);
             int x = w / 2, y = (h - 176) / 2;
@@ -648,6 +679,18 @@ final class BookScreen extends Screen {
                             TEXT_SOFT);
                 button(g, x - 100, y + 125, 86, "Reset", draft != 100, mx, my);
                 button(g, x - 8, y + 125, 108, "Apply changes", draft != percent, mx, my);
+            } else if (tab == 0 && filter != HomeFilter.ALL) {
+                boolean favorites = filter == HomeFilter.FAVORITES;
+                star(g, x - 3, h / 2 - 12, true);
+                center(g, favorites ? "No favorites yet" : "No imports yet", x, h / 2 + 2, TEAL);
+                center(
+                        g,
+                        favorites
+                                ? "Click a star in All Homes to save a build."
+                                : "Your available imports will appear here.",
+                        x,
+                        h / 2 + 18,
+                        TEXT_SOFT);
             } else
                 center(
                         g,
@@ -678,14 +721,23 @@ final class BookScreen extends Screen {
                         g,
                         font,
                         font.plainSubstrByWidth(
-                                m.getString("name"), split - (m.getBoolean("fresh") ? 51 : 31)),
+                                m.getString("name"), split - (m.getBoolean("fresh") ? 69 : 40)),
                         14,
                         y + 5,
                         active ? TEXT_LIGHT : TEXT);
                 if (m.getBoolean("fresh")) {
-                    round(g, split - 33, y + 3, 26, 12, GOLD);
-                    center(g, "NEW", split - 20, y + 5, TEXT);
-                } else if (active) star(g, split - 15, y + 5, true);
+                    round(g, split - 52, y + 3, 26, 12, GOLD);
+                    center(g, "NEW", split - 39, y + 5, TEXT);
+                }
+                if (tab == 0) {
+                    boolean saved = m.getBoolean("favorite");
+                    boolean over = mx >= split - 24 && mx < split - 4 && my >= y && my < y + 18;
+                    if (over) favoriteTip = saved ? "Remove from Favorites" : "Add to Favorites";
+                    animate(g, split - 23, y + 2, 17, 14, over);
+                    round(g, split - 23, y + 2, 17, 14, over ? WOOD : saved ? TEAL_LO : TEXT_SOFT);
+                    star(g, split - 18, y + 5, saved);
+                    pose.popPose();
+                }
                 String dim =
                         m.getInt("w")
                                 + "×"
@@ -830,6 +882,8 @@ final class BookScreen extends Screen {
                     my);
         }
         pose.popPose();
+        if (favoriteTip != null)
+            g.renderTooltip(font, Component.literal(favoriteTip), mx + left, my + top);
     }
 
     final Miniature miniature = new Miniature();
@@ -909,9 +963,15 @@ final class BookScreen extends Screen {
             double row = y - (h - 176) / 2 - 56;
             if (Math.abs(x - w / 2) < 92 && row >= 0 && row % 26 < 20 && row / 26 < tools().length)
                 page(tools()[(int) row / 26]);
-        } else if (tab == 0 && listY == 57 && x < split && y < 53) {
-            mine = !mine;
-            page(0);
+        } else if (tab == 0 && x < split && y >= 31 && y < 51) {
+            for (int i = 0; i < filters.length; i++) {
+                if (x >= filterEdge(i) && x < filterEdge(i + 1) - 2 && filter != filters[i]) {
+                    if (!houses.isEmpty()) restore = house().getString("id");
+                    filter = filters[i];
+                    page(0);
+                    break;
+                }
+            }
         } else if (managing() && x >= split) {
             if (houses.isEmpty()) return true;
             if (y >= h - 36 && y < h - 16) {
@@ -977,8 +1037,14 @@ final class BookScreen extends Screen {
             }
         } else if (x < split && y >= listY) {
             int row = (int) (y - listY) / 42;
-            if (row < rows && scroll + row < houses.size()) select(scroll + row);
-            else if (houses.size() > rows && y < h - 9)
+            if (row < rows && scroll + row < houses.size()) {
+                if (tab == 0 && x >= split - 24 && x < split - 4 && y - listY - row * 42 < 18) {
+                    var m = houses.getCompound(scroll + row);
+                    request(
+                            m.getBoolean("favorite") ? "unfavorite" : "favorite",
+                            m.getString("id"));
+                } else select(scroll + row);
+            } else if (houses.size() > rows && y < h - 9)
                 scroll =
                         scroll + rows < houses.size()
                                 ? Math.min(scroll + rows, houses.size() - rows)

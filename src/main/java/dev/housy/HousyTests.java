@@ -253,6 +253,41 @@ public class HousyTests {
         h.succeed();
     }
 
+    @GameTest(template = "test")
+    public static void favorites(GameTestHelper h) {
+        var p = player(h);
+        var other = player(h);
+        String key = "lighthouse";
+        h.assertTrue(!Housy.favorite(p, "unknown", true), "Unknown favorite");
+        h.assertTrue(Housy.favorite(p, key, true) && Housy.favorite(p, key, true), "Save failed");
+        h.assertTrue(p.getData(Housy.FAVORITES.get()).size() == 1, "Duplicate favorite");
+        var saved = p.serializeAttachments(h.getLevel().registryAccess());
+        h.assertTrue(saved != null && saved.toString().contains(key), "Favorite not serialized");
+        var restored =
+                new FakePlayer(h.getLevel(), p.getGameProfile()) {
+                    void restore(CompoundTag data) {
+                        deserializeAttachments(h.getLevel().registryAccess(), data);
+                    }
+                };
+        restored.restore(saved);
+        Catalogue.scan(h.getLevel().getServer());
+        var meta = Catalogue.houses.get(key).meta();
+        var mine = meta.copy();
+        var theirs = meta.copy();
+        Imports.describe(restored, mine);
+        Imports.describe(other, theirs);
+        h.assertTrue(
+                HomeFilter.FAVORITES.matches(mine)
+                        && !HomeFilter.IMPORTS.matches(mine)
+                        && !HomeFilter.FAVORITES.matches(theirs)
+                        && !meta.contains("favorite"),
+                "Private favorites after reload");
+        h.assertTrue(
+                Housy.favorite(p, key, false) && p.getData(Housy.FAVORITES.get()).isEmpty(),
+                "Unfavorite failed");
+        h.succeed();
+    }
+
     static FakePlayer moderator(GameTestHelper h) {
         return new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "Architect")) {
             @Override
@@ -372,6 +407,13 @@ public class HousyTests {
                         Imports.visible(p, id, false) == (mode != 2)
                                 && Imports.visible(other, id, true) == (mode == 1),
                         "Visibility");
+                h.assertTrue(Housy.favorite(other, id, true) == (mode == 1), "Favorite visibility");
+                h.assertTrue(
+                        Housy.favorite(p, id, true) == (mode != 2), "Uploader favorite visibility");
+                var own = Catalogue.houses.get(id).meta().copy();
+                Imports.describe(p, own);
+                h.assertTrue(
+                        HomeFilter.IMPORTS.matches(own) == (mode != 2), "My Imports visibility");
                 if (mode == 0)
                     h.assertTrue(!Imports.visible(mod, id, true), "Leaked private build");
                 if (mode == 2) {

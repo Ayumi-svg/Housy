@@ -152,6 +152,18 @@ public class Client {
                             true);
                 }
             }
+            case "favorite" -> {
+                if (tag.getInt("rev") != revision) return;
+                for (int i = 0; i < houses.size(); i++) {
+                    var entry = houses.getCompound(i);
+                    if (!entry.getString("id").equals(tag.getString("id"))) continue;
+                    entry.putBoolean("favorite", tag.getBoolean("favorite"));
+                    if (mc.screen instanceof BookScreen b
+                            && b.tab == 0
+                            && b.filter == HomeFilter.FAVORITES) b.addition();
+                    break;
+                }
+            }
             case "addition" -> {
                 if (tag.getInt("rev") != revision) return;
                 used = tag.getInt("used");

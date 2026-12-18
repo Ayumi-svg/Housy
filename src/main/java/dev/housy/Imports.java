@@ -97,6 +97,7 @@ final class Imports {
 
     static void describe(ServerPlayer p, CompoundTag copy) {
         String id = copy.getString("id");
+        if (p.getData(Housy.FAVORITES.get()).contains(id)) copy.putBoolean("favorite", true);
         Entry e = entries.get(id);
         if (e == null) return;
         copy.putBoolean("removable", allowed(p));

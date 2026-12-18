@@ -2,7 +2,17 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.7.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.8.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+
+## Find a favorite
+
+Open **Homes** and click the star beside a house name to save it. A gold star marks a favorite. Click again to remove it. Saving costs nothing and keeps the current preview in place.
+
+- **All Homes** lists the builds available to you.
+- **My Imports** shows your available uploads, including approved submissions. This filter appears when you can import or have existing uploads.
+- **Favorites** shows only the homes you starred. Everyone can use it, even with imports disabled.
+
+Favorites are private to your player in that world and survive death, reconnects, renames and catalogue reloads. They use the catalogue ID. Removing a build hides it from Favorites. Importing a new copy through the GUI gives it a new ID.
 
 ## Try a home in Creative
 
@@ -86,7 +96,7 @@ Choose **Import → Choose file** or drop one supported file onto the book. Chec
 
 | Player mode | Who sees the build |
 | --- | --- |
-| Personal (default when enabled) | Only its uploader can preview or buy it. Use **My Builds** in Homes to filter your uploads. |
+| Personal (default when enabled) | Only its uploader can preview or buy it. Use **My Imports** in Homes to filter your uploads. |
 | Shared | Everyone receives the listing immediately, including open catalogues and future joiners. A gold **NEW** badge stays until the first preview. |
 | Approval | Moderators can preview it in **Admin → Review submissions**. Approval shares it with everyone. Declining archives the file. |
 
