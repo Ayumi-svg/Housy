@@ -28,7 +28,8 @@ import java.util.*;
 public class Client {
     static final Minecraft mc = Minecraft.getInstance();
     static final String[] names = {
-        "west", "east", "north", "south", "up", "down", "rotate", "mirror", "build", "cancel"
+        "west", "east", "north", "south", "up", "down", "rotate", "mirror", "build", "cancel",
+        "reset"
     };
     static final int[] defaults = {
         GLFW_KEY_LEFT,
@@ -40,7 +41,8 @@ public class Client {
         GLFW_KEY_R,
         GLFW_KEY_M,
         GLFW_KEY_ENTER,
-        GLFW_KEY_X
+        GLFW_KEY_X,
+        GLFW_KEY_HOME
     };
     static final List<KeyMapping> keys = new ArrayList<>();
 
@@ -66,7 +68,7 @@ public class Client {
     static final Set<String> pending = new HashSet<>();
     static final ByteArrayOutputStream incoming = new ByteArrayOutputStream();
     static ListTag houses = new ListTag();
-    static int revision, rotation;
+    static int revision, rotation, percent = 100;
     static long bank, cash;
     static boolean admin;
     static CompoundTag selected;
@@ -74,6 +76,7 @@ public class Client {
     static boolean mirrored;
 
     static void clear() {
+        Blueprint.release();
         selected = null;
         for (var m : models.values())
             if (m.image() != null) mc.getTextureManager().release(m.image());
@@ -105,6 +108,7 @@ public class Client {
             case "list" -> {
                 clear();
                 revision = tag.getInt("rev");
+                percent = tag.getInt("percent");
                 houses = tag.getList("houses", 10);
                 if (mc.screen instanceof BookScreen) mc.setScreen(new BookScreen());
             }
@@ -126,7 +130,15 @@ public class Client {
                 if (!tag.getBoolean("last")) return;
                 pending.remove(id);
                 try {
-                    models.put(id, decode(incoming.toByteArray(), tag.getBoolean("png")));
+                    var decoded = decode(incoming.toByteArray(), tag.getBoolean("png"));
+                    if (decoded.image() != null && models.containsKey(id))
+                        decoded =
+                                new Model(
+                                        models.get(id).blocks(),
+                                        decoded.image(),
+                                        decoded.width(),
+                                        decoded.height());
+                    models.put(id, decoded);
                 } catch (Exception ex) {
                     com.mojang.logging.LogUtils.getLogger().warn("Preview unavailable", ex);
                 }
@@ -198,33 +210,48 @@ public class Client {
         selected = null;
     }
 
+    static final int[] held = new int[6];
+
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         if (mc.player == null || !mc.player.isHolding(Housy.BOOK.get()) || !mc.player.isAlive())
             selected = null;
-        for (int i = 0; i < keys.size(); i++)
-            while (keys.get(i).consumeClick()) {
-                if (selected == null || mc.screen != null) continue;
-                var center = origin.offset(half());
-                switch (i) {
-                    case 0 -> origin = origin.west();
-                    case 1 -> origin = origin.east();
-                    case 2 -> origin = origin.north();
-                    case 3 -> origin = origin.south();
-                    case 4 -> origin = origin.above();
-                    case 5 -> origin = origin.below();
-                    case 6 -> {
-                        rotation = (rotation + 1) % 4;
-                        origin = center.subtract(half());
-                    }
-                    case 7 -> {
-                        mirrored = !mirrored;
-                        origin = center.subtract(half());
-                    }
-                    case 8 -> confirm();
-                    case 9 -> selected = null;
-                }
+        if (selected == null && !(mc.screen instanceof BookScreen)) Blueprint.release();
+        for (int i = 0; i < keys.size(); i++) {
+            var binding = keys.get(i);
+            boolean click = binding.consumeClick();
+            while (binding
+                    .consumeClick()) {} // ignore OS auto-repeat, including repeated confirm/rotate
+            boolean ready = selected != null && mc.screen == null;
+            if (i < 6) {
+                held[i] = ready && binding.isDown() ? held[i] + 1 : 0;
+                if (held[i] > 1) click = held[i] >= 8 && (held[i] - 8) % 3 == 0;
             }
+            if (!ready || !click) continue;
+            var center = origin.offset(half());
+            switch (i) {
+                case 0, 1, 2, 3 ->
+                        origin =
+                                origin.relative(
+                                        Housy.movement(
+                                                net.minecraft.core.Direction.fromYRot(
+                                                        mc.gameRenderer.getMainCamera().getYRot()),
+                                                i));
+                case 4 -> origin = origin.above();
+                case 5 -> origin = origin.below();
+                case 6 -> {
+                    rotation = (rotation + 1) % 4;
+                    origin = center.subtract(half());
+                }
+                case 7 -> {
+                    mirrored = !mirrored;
+                    origin = center.subtract(half());
+                }
+                case 8 -> confirm();
+                case 9 -> selected = null;
+                case 10 -> start(selected);
+            }
+        }
     }
 
     @SubscribeEvent
@@ -251,46 +278,64 @@ public class Client {
     public static void hint(RenderGuiEvent.Post event) {
         if (selected == null) return;
         var g = event.getGuiGraphics();
-        int x = g.guiWidth() / 2;
+        int y = Math.max(5, (g.guiHeight() - 128) / 2);
+        int right = g.guiWidth() - 93;
+        Cozy.wood(g, 4, y, 89, 112);
+        Cozy.wood(g, right, y, 89, 112);
+        Cozy.title(g, mc.font, "Move", 12, y + 8);
+        Cozy.title(g, mc.font, "Build", right + 8, y + 8);
+        String[] labels = {
+            "Left",
+            "Right",
+            "Forward",
+            "Back",
+            "Raise",
+            "Lower",
+            "Rotate",
+            "Mirror",
+            "Build",
+            "Cancel",
+            "Recenter"
+        };
+        for (int i = 0; i < labels.length; i++) {
+            int x = i < 6 ? 9 : right + 5, row = y + 22 + (i % 6) * 14;
+            Cozy.well(g, x, row, 32, 12, Cozy.TEAL);
+            String binding = key(i);
+            if (i < 4 && binding.startsWith("key.keyboard."))
+                binding = new String[] {"←", "→", "↑", "↓"}[i];
+            if (binding.equals("Page Up")) binding = "PgUp";
+            if (binding.equals("Page Down")) binding = "PgDn";
+            Cozy.center(
+                    g,
+                    mc.font,
+                    mc.font.plainSubstrByWidth(binding, 31),
+                    x + 16,
+                    row + 2,
+                    Cozy.TEXT_LIGHT);
+            Cozy.text(g, mc.font, labels[i], x + 35, row + 2, Cozy.CREAM_HI);
+        }
+        Cozy.center(
+                g,
+                mc.font,
+                rotation * 90 + "°" + (mirrored ? " • mirrored" : ""),
+                right + 44,
+                y + 95,
+                Cozy.GOLD_HI);
+        String info =
+                origin.toShortString()
+                        + "   "
+                        + (Math.abs(corner().getX()) + 1)
+                        + "×"
+                        + selected.getInt("h")
+                        + "×"
+                        + (Math.abs(corner().getZ()) + 1);
         g.drawCenteredString(
                 mc.font,
-                selected.getString("name")
-                        + "  "
-                        + origin.toShortString()
-                        + "  "
-                        + rotation * 90
-                        + "°"
-                        + (mirrored ? "  Mirrored" : ""),
-                x,
-                8,
-                0x71ffce);
-        g.drawCenteredString(
-                mc.font,
-                key(0)
-                        + "/"
-                        + key(1)
-                        + " X   "
-                        + key(2)
-                        + "/"
-                        + key(3)
-                        + " Z   "
-                        + key(4)
-                        + "/"
-                        + key(5)
-                        + " Y   "
-                        + key(6)
-                        + " Rotate   "
-                        + key(7)
-                        + " Mirror",
-                x,
-                20,
-                0xffffff);
-        g.drawCenteredString(
-                mc.font,
-                key(8) + " or Shift + Use to build   Esc / " + key(9) + " cancel",
-                x,
-                32,
-                0xffffff);
+                mc.font.plainSubstrByWidth(selected.getString("name"), g.guiWidth() - 20),
+                g.guiWidth() / 2,
+                5,
+                Cozy.GOLD_HI);
+        g.drawCenteredString(mc.font, info, g.guiWidth() / 2, 16, Cozy.CREAM_HI);
     }
 
     @SubscribeEvent
@@ -302,6 +347,17 @@ public class Client {
         stack.pushPose();
         stack.translate(
                 origin.getX() - camera.x, origin.getY() - camera.y, origin.getZ() - camera.z);
+        int w = selected.getInt("w"), h = selected.getInt("h"), l = selected.getInt("l");
+        var model = models.get(selected.getString("id"));
+        if (model != null) {
+            Blueprint.prepare(model.blocks(), w, h, l);
+            var view = new org.joml.Matrix4f(event.getModelViewMatrix()).mul(stack.last().pose());
+            view.translate(.5f, 0, .5f)
+                    .rotateY((float) (-rotation * Math.PI / 2))
+                    .scale(mirrored ? -1 : 1, 1, 1)
+                    .translate(-.5f, 0, -.5f);
+            Blueprint.draw(view, event.getProjectionMatrix());
+        }
         var buffers = mc.renderBuffers().bufferSource();
         var lines = buffers.getBuffer(RenderType.lines());
         LevelRenderer.renderLineBox(
@@ -313,6 +369,25 @@ public class Client {
                 0.76f,
                 0.9f);
         LevelRenderer.renderLineBox(stack, lines, new AABB(BlockPos.ZERO), 1f, 0.72f, 0.19f, 1f);
+        // Gold marker at the midpoint of the template's local north edge.
+        stack.pushPose();
+        stack.translate(.5f, 0, .5f);
+        stack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-90 * rotation));
+        stack.translate((mirrored ? -1 : 1) * (w - 1) * .5f, 0, -.5f);
+        LevelRenderer.renderLineBox(
+                stack, lines, new AABB(-.16, .04, -2, .16, .26, 0), 1f, .74f, .1f, 1f);
+        for (int i = 0; i < 4; i++) {
+            double a = .8 - .19 * i;
+            LevelRenderer.renderLineBox(
+                    stack,
+                    lines,
+                    new AABB(-a, .04, -2.25 - .25 * i, a, .26, -2 - .25 * i),
+                    1f,
+                    .74f,
+                    .1f,
+                    1f);
+        }
+        stack.popPose();
         buffers.endBatch(RenderType.lines());
         stack.popPose();
     }

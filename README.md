@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.1.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.2.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Try a home in Creative
 
@@ -18,9 +18,23 @@ Craft a House Catalogue with this grid or use `/give @s housy:house_catalogue`.
 | Emerald block | Compass | Emerald block |
 | Gold ingot | Cartography table | Gold ingot |
 
-Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin it. **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Withdraw up to one stack per click. Saved balances survive death.
+Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin and tilt it. Scroll over the model to zoom. Right-click it to restore the starting view and automatic rotation. **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Withdraw up to one stack per click. Saved balances survive death.
 
-Choose **Position house**. Keep holding the catalogue. The gold cube marks the template origin. Arrow keys move west/east/north/south, Page Up/Down change height, R rotates and M mirrors. Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. The server spends bank funds first, then checks inventory and shulker boxes in slot order. Breaking a block returns change in emeralds. Any change that cannot fit is credited to the bank.
+Choose **Position house**. Keep holding the catalogue. The side panels show your current bindings. The translucent blueprint shows occupied blocks. Doors glow gold and the ground arrow marks the template’s local north edge. The arrow is a reference, so check the door if the original builder used another front. The gold cube marks the template origin.
+
+| Control | Placement action |
+| --- | --- |
+| Left / Right | Move left / right relative to the camera |
+| Up / Down | Move away / toward you along the nearest compass axis |
+| Page Up / Page Down | Raise / lower by one block |
+| R / M | Rotate 90° / mirror around the footprint center |
+| Home | Recenter in front of you and reset orientation |
+| Enter / Shift + Use | Confirm and build |
+| Esc / X | Cancel without paying |
+
+Tap for one step or hold a movement key for repeat. The preview uses block-sized cells, so shapes like stairs appear simplified. The catalogue caches textured geometry for the selected model and uses the blueprint for models over 20,000 blocks. The placement preview reuses a GPU mesh, skips internal faces and groups cells for very large models.
+
+ Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. The server spends bank funds first, then checks inventory and shulker boxes in slot order. Breaking a block returns change in emeralds. Any change that cannot fit is credited to the bank.
 
 The entire box must be clear of solid blocks, fluids, block entities and living entities. Choose flat open ground and step outside the outline. The origin must be within 48 blocks by default. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
 
@@ -35,13 +49,22 @@ The entire box must be clear of solid blocks, fluids, block entities and living 
 
 ### From the catalogue
 
-The world owner and level-4 operators can use **Import → Choose file** or drop a single Java structure onto the catalogue. Check the filename, then click **Import to server**. The host stores a copy in `config/housy/structures/` and refreshes everyone's catalogue immediately. Uploads are limited to 8 MiB and existing names cannot be overwritten. Use simple filenames like `spruce_retreat.nbt`. Letters are lowercased and spaces become underscores.
+The world owner and level-4 operators can use **Import → Choose file** or drop a single supported schematic onto the catalogue. Check the filename, then click **Import to server**. The host stores a copy in `config/housy/structures/` and refreshes everyone's catalogue immediately. Uploads are limited to 8 MiB and existing names cannot be overwritten. Use simple filenames like `spruce_retreat.nbt`. Letters are lowercased and spaces become underscores.
 
-Use only trusted files. Housy reads raw, gzip and zlib Java structure NBT. Older versions go through Minecraft's structure data fixer. Unknown blocks become oak planks and their block entity data is discarded. The catalogue reports the number replaced. The original file is unchanged. Newer structures are best effort. Unsupported properties or container items can be lost. Bedrock structures, schematic formats, world data and corrupted files are not supported.
+Use only trusted files. Housy reads raw, gzip and zlib Java structure NBT. Older versions go through Minecraft's structure data fixer. Unknown blocks, including missing modded furniture, are omitted along with any attached block entity data. The catalogue reports the number skipped. The original file is unchanged. Newer structures are best effort. Unsupported properties or container items can be lost. Supported inputs include the following.
+
+| Extension | Reader |
+| --- | --- |
+| .nbt | Java Edition structure block, first palette |
+| .litematic | Packed block states with multiple regions, including negative extents |
+| .schem | Sponge v1–v3, commonly exported by WorldEdit |
+| .schematic | Classic MCEdit numeric block IDs and metadata |
+
+Conversion of the three non-vanilla formats imports block geometry and states only. Containers, sign text, block entity data, biomes and entities from those formats are excluded. Legacy numeric IDs without vanilla equivalents can be lost. Bedrock structures, arbitrary NBT data and corrupted files are unsupported. Use distinct basenames across formats.
 
 ### From the server folder
 
-1. Export a Java Edition structure block NBT file. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
+1. Export a supported schematic. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
 2. Optionally put a PNG of the same name beside it (up to 800,000 bytes) for a static preview.
 3. Run `/housy reload` as an operator (level 2). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
 
@@ -56,6 +79,10 @@ Optional `config/housy/overrides.json` uses filenames without extensions, includ
 Edit `config/housy-server.toml` (or the world's serverconfig override) and restart or reload after config changes. Defaults use
 `basePrice × ((count + footprintWeight × W × L + volumeWeight × W × H × L) / 340)^exponent`,
 with base 500, weights 1 and 0.02, exponent 1.4. Air variants and structure void contribute nothing to count. Rounding steps are 50, 100, 500 and 1,000. Tier thresholds are 2,500, 10,000 and 40,000. The final price determines the tier.
+
+### Adjust server prices
+
+Open **Prices** as the owner or a level-4 operator. Choose 25% to 200% in five-point steps, then select **Apply to all**. Reset selects 100% and still requires Apply. The server saves `pricePercent` to its Housy configuration, recalculates the automatic quotes before rounding and refreshes all catalogues. Explicit price overrides are preserved. Existing placements are cancelled on refresh to prevent purchases at stale prices.
 
 ## Development
 

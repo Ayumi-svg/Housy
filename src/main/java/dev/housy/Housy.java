@@ -67,6 +67,8 @@ public class Housy {
     static final ModConfigSpec.DoubleValue VOL =
             CONFIG.defineInRange("volumeWeight", 0.02d, 0, 100);
     static final ModConfigSpec.DoubleValue POWER = CONFIG.defineInRange("exponent", 1.4d, 0.1, 4);
+    static final ModConfigSpec.IntValue PERCENT =
+            CONFIG.defineInRange("pricePercent", 100, 25, 200);
     static final ModConfigSpec.IntValue RANGE = CONFIG.defineInRange("placementRange", 48, 4, 128);
 
     record Request(CompoundTag tag) implements CustomPacketPayload {
@@ -134,7 +136,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("2");
+        var reg = event.registrar("3");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -167,6 +169,7 @@ public class Housy {
                 .sorted(Comparator.comparingInt(m -> m.getInt("price")))
                 .forEach(list::add);
         tag.put("houses", list);
+        tag.putInt("percent", PERCENT.get());
         send(p, tag);
         funds(p, "funds");
     }
@@ -196,17 +199,21 @@ public class Housy {
         }
         if (action.equals("preview")) {
             if (house == null || !sent.computeIfAbsent(p, k -> new HashSet<>()).add(id)) return;
-            var data = house.png() != null ? house.png() : house.preview();
-            for (int start = 0; start < data.length; start += 500000) {
-                var part = message("preview");
-                part.putString("id", id);
-                part.putBoolean("png", house.png() != null);
-                part.putBoolean("first", start == 0);
-                part.putBoolean("last", start + 500000 >= data.length);
-                part.putByteArray(
-                        "data",
-                        Arrays.copyOfRange(data, start, Math.min(start + 500000, data.length)));
-                send(p, part);
+            for (var data :
+                    house.png() == null
+                            ? new byte[][] {house.preview()}
+                            : new byte[][] {house.preview(), house.png()}) {
+                for (int start = 0; start < data.length; start += 500000) {
+                    var part = message("preview");
+                    part.putString("id", id);
+                    part.putBoolean("png", data == house.png());
+                    part.putBoolean("first", start == 0);
+                    part.putBoolean("last", start + 500000 >= data.length);
+                    part.putByteArray(
+                            "data",
+                            Arrays.copyOfRange(data, start, Math.min(start + 500000, data.length)));
+                    send(p, part);
+                }
             }
             return;
         }
@@ -214,6 +221,26 @@ public class Housy {
         if (last.getOrDefault(p, -1L) == tick) return;
         last.put(p, tick);
         switch (action) {
+            case "prices" -> {
+                int value = tag.getInt("percent");
+                if (!Imports.allowed(p) || value < 25 || value > 200 || value == PERCENT.get())
+                    return;
+                PERCENT.set(value);
+                PERCENT.save();
+                for (var entry : Catalogue.houses.values()) {
+                    var m = entry.meta();
+                    if (m.getBoolean("fixed")) continue;
+                    int cost =
+                            Catalogue.price(
+                                    m.getInt("w"), m.getInt("h"), m.getInt("l"), m.getInt("count"));
+                    m.putInt("price", cost);
+                    m.putString("tier", Catalogue.tier(cost));
+                }
+                Catalogue.revision++;
+                p.serverLevel().getServer().getPlayerList().getPlayers().forEach(Housy::sync);
+                p.sendSystemMessage(Component.literal("Housy prices set to " + value + "%"));
+                return;
+            }
             case "deposit" -> new Wallet(p).deposit();
             case "blocks", "emeralds" -> new Wallet(p).withdraw(action.equals("blocks"));
             case "build" -> {
@@ -232,6 +259,15 @@ public class Housy {
             }
         }
         funds(p, "funds");
+    }
+
+    static net.minecraft.core.Direction movement(net.minecraft.core.Direction forward, int i) {
+        return switch (i) {
+            case 0 -> forward.getCounterClockWise();
+            case 1 -> forward.getClockWise();
+            case 2 -> forward;
+            default -> forward.getOpposite();
+        };
     }
 
     static StructurePlaceSettings settings(int rotation, boolean mirror) {

@@ -31,8 +31,12 @@ final class Catalogue {
     }
 
     static int price(int w, int h, int l, int count) {
+        return quote(w, h, l, count, Housy.PERCENT.get());
+    }
+
+    static int quote(int w, int h, int l, int count, int percent) {
         double score = count + Housy.FOOT.get() * w * l + Housy.VOL.get() * w * h * l;
-        double raw = Housy.BASE.get() * Math.pow(score / 340, Housy.POWER.get());
+        double raw = percent * 0.01 * Housy.BASE.get() * Math.pow(score / 340, Housy.POWER.get());
         int step = raw < 2500 ? 50 : raw < 10000 ? 100 : raw < 40000 ? 500 : 1000;
         return (int) Math.max(50, Math.round(Math.min(2e9, raw) / step) * step);
     }
@@ -61,11 +65,12 @@ final class Catalogue {
                             read(server, key, res::open, png.isPresent() ? png.get()::open : null);
                         });
         try (var paths = Files.walk(folder)) {
-            paths.filter(p -> Files.isRegularFile(p) && p.toString().endsWith(".nbt"))
+            paths.filter(p -> Files.isRegularFile(p) && Schematics.accepts(p.toString()))
+                    .sorted()
                     .forEach(
                             p -> {
                                 String rel = folder.relativize(p).toString().replace('\\', '/');
-                                String key = rel.substring(0, rel.length() - 4);
+                                String key = rel.substring(0, rel.lastIndexOf(46));
                                 Path png = folder.resolve(key + ".png");
                                 read(
                                         server,
@@ -105,7 +110,7 @@ final class Catalogue {
                     };
             CompoundTag root;
             try (var input = new DataInputStream(decoded)) {
-                root = NbtIo.read(input, budget);
+                root = Schematics.convert(NbtIo.read(input, budget));
             }
             if (!root.contains("blocks", 9)
                     || !root.contains("size", 9)
@@ -141,9 +146,9 @@ final class Catalogue {
             for (int i = 0; i < palette.size(); i++) {
                 var id = ResourceLocation.parse(palette.getCompound(i).getString("Name"));
                 if (!BuiltInRegistries.BLOCK.containsKey(id)) {
-                    LogUtils.getLogger().warn("{}: substituting oak planks for {}", key, id);
+                    LogUtils.getLogger().warn("{}: omitting {}", key, id);
                     var fallback = new CompoundTag();
-                    fallback.putString("Name", "minecraft:oak_planks");
+                    fallback.putString("Name", "minecraft:air");
                     palette.set(i, fallback);
                     replaced.set(i);
                 }
@@ -192,6 +197,7 @@ final class Catalogue {
             int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, blocks.size());
             if (price <= 0) throw new IOException("Invalid price");
             meta.putInt("replaced", substitutions);
+            meta.putBoolean("fixed", o.has("price"));
             meta.putString("id", key);
             meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
             meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);

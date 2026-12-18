@@ -7,14 +7,12 @@ import com.mojang.math.Axis;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
 final class BookScreen extends Screen {
     int left, top, w, h, split, scroll, index, rows;
-    boolean drag;
+    boolean drag, manual;
     float angle = 32;
     long time;
 
@@ -45,6 +43,9 @@ final class BookScreen extends Screen {
     void select(int i) {
         if (houses.isEmpty()) return;
         index = i;
+        zoom = 1;
+        pitch = 28;
+        manual = false;
         String id = house().getString("id");
         if (!models.containsKey(id) && pending.add(id)) request("preview", id);
     }
@@ -77,7 +78,12 @@ final class BookScreen extends Screen {
 
     void choose() {
         try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
-            var filter = stack.pointers(stack.UTF8("*.nbt"));
+            var filter =
+                    stack.pointers(
+                            stack.UTF8("*.nbt"),
+                            stack.UTF8("*.schem"),
+                            stack.UTF8("*.schematic"),
+                            stack.UTF8("*.litematic"));
             String path =
                     org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(
                             "Choose a trusted Java structure",
@@ -106,12 +112,12 @@ final class BookScreen extends Screen {
     void upload() {
         if (file == null || sending || !admin) return;
         String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
-        if (!name.endsWith(".nbt")) {
-            status = "Choose a .nbt file.";
+        if (!Schematics.accepts(name)) {
+            status = "Choose a supported schematic.";
             return;
         }
         String key =
-                name.substring(0, name.length() - 4)
+                name.substring(0, name.lastIndexOf('.'))
                         .replaceAll("[^a-z0-9_-]+", "_")
                         .replaceFirst("^[-_]+", "");
         if (key.isEmpty() || key.length() > 80) {
@@ -130,6 +136,7 @@ final class BookScreen extends Screen {
                 int end = Math.min(bytes.length, i + Imports.CHUNK);
                 var t = new CompoundTag();
                 t.putString("action", "import");
+                t.putString("ext", name.substring(name.lastIndexOf(46)));
                 t.putInt("rev", revision);
                 t.putString("id", key);
                 t.putInt("at", i);
@@ -145,6 +152,7 @@ final class BookScreen extends Screen {
 
     boolean canBuy() {
         return !houses.isEmpty()
+                && models.containsKey(house().getString("id"))
                 && (mc.player.isCreative() || bank >= house().getInt("price") - cash);
     }
 
@@ -152,9 +160,37 @@ final class BookScreen extends Screen {
         Cozy.center(g, font, text, x, y, color);
     }
 
+    int draft = percent;
+    float zoom = 1, pitch = 28;
+    long pressed = -1000;
+    double px, py;
+    final java.util.Map<Integer, Long> hoverStart = new java.util.HashMap<>();
+
+    void animate(GuiGraphics g, int x, int y, int width, int height, boolean hot) {
+        int id = x + y * 1024;
+        long now = net.minecraft.Util.getMillis();
+        float lift = 0;
+        if (hot)
+            lift =
+                    Cozy.easeOutBack(
+                            Math.min(1f, (now - hoverStart.computeIfAbsent(id, i -> now)) / 150f));
+        else hoverStart.remove(id);
+        float squash =
+                px >= x && px < x + width && py >= y && py < y + height
+                        ? (float) Math.sin(Math.PI * Math.min(1, (now - pressed) / 160f))
+                        : 0;
+        var p = g.pose();
+        p.pushPose();
+        float cx = x + width / 2f, cy = y + height / 2f;
+        p.translate(cx, cy - 2 * lift + 2 * squash, 0);
+        p.scale(1 + 0.025f * lift + 0.06f * squash, 1 + 0.045f * lift - 0.12f * squash, 1);
+        p.translate(-cx, -cy, 0);
+    }
+
     void button(
             GuiGraphics g, int x, int y, int size, String label, boolean enabled, int mx, int my) {
         boolean hot = mx >= x && mx < x + size && my >= y && my < y + 20;
+        animate(g, x, y, size, 20, hot && enabled);
         Cozy.panel(
                 g,
                 x,
@@ -165,6 +201,7 @@ final class BookScreen extends Screen {
                 enabled ? GREEN_HI : GREY_HI,
                 enabled ? GREEN_LO : GREY_LO);
         center(g, label, x + size / 2, y + 6, TEXT);
+        g.pose().popPose();
     }
 
     @Override
@@ -178,10 +215,11 @@ final class BookScreen extends Screen {
         popIn(g, opened, w / 2, h / 2);
         wood(g, 0, 0, w, h);
         title(g, font, "Housy", 10, 12);
-        String[] labels = {"Homes", "Bank", "Import"};
-        for (int i = 0; i < (admin ? 3 : 2); i++) {
+        String[] labels = {"Homes", "Bank", "Import", "Prices"};
+        for (int i = 0; i < (admin ? 4 : 2); i++) {
             int x = 49 + i * 51;
             boolean hot = mx >= x && mx < x + 49 && my >= 6 && my < 26;
+            animate(g, x, 6, 49, 20, hot);
             panel(
                     g,
                     x,
@@ -192,8 +230,14 @@ final class BookScreen extends Screen {
                     tab == i ? GOLD_HI : CREAM_HI,
                     tab == i ? GOLD_LO : CREAM_LO);
             center(g, labels[i], x + 24, 12, TEXT);
+            pose.popPose();
         }
         String balance = amount(bank);
+        if (font.width(balance) > w - 273 && admin)
+            balance =
+                    bank >= 1000000
+                            ? (bank / 1000000) + "M"
+                            : bank >= 1000 ? (bank / 1000) + "k" : balance;
         int bx = w - font.width(balance) - 12;
         gem(g, bx - 10, 13);
         title(g, font, balance, bx, 12);
@@ -222,8 +266,8 @@ final class BookScreen extends Screen {
                 center(g, "1 block = 9 emeralds", x, y + 153, TEXT_SOFT);
             } else if (tab == 2) {
                 center(g, "Import a house", x, y + 41, TEXT);
-                center(g, "Only use trusted Java .nbt files up to 8 MiB.", x, y + 56, TEXT_SOFT);
-                center(g, "Shared with everyone on this server.", x, y + 69, TEAL);
+                center(g, "NBT / SCHEM / SCHEMATIC / LITEMATIC", x, y + 56, TEXT_SOFT);
+                center(g, "Trusted files only • 8 MiB • Shared with server", x, y + 69, TEAL);
                 well(g, x - 130, y + 84, 260, 19, CREAM_LO);
                 center(
                         g,
@@ -245,6 +289,15 @@ final class BookScreen extends Screen {
                         my);
                 center(g, "config/housy/structures/", x, y + 135, TEXT_SOFT);
                 center(g, font.plainSubstrByWidth(status, w - 28), x, y + 149, RED_LO);
+            } else if (tab == 3) {
+                center(g, "Server prices", x, y + 43, TEXT);
+                center(g, "Automatic prices • currently " + percent + "%", x, y + 59, TEAL);
+                button(g, x - 99, y + 77, 56, "- 5%", draft > 25, mx, my);
+                button(g, x + 43, y + 77, 56, "+ 5%", draft < 200, mx, my);
+                center(g, draft + "%", x, y + 83, TEXT);
+                center(g, "Fixed house prices stay unchanged.", x, y + 105, TEXT_SOFT);
+                button(g, x - 100, y + 125, 86, "Reset", draft != 100, mx, my);
+                button(g, x - 8, y + 125, 108, "Apply to all", draft != percent, mx, my);
             } else center(g, "No homes loaded", x, h / 2, TEXT);
         } else {
             well(g, 6, 30, split - 5, h - 39, WOOD_DEEP);
@@ -253,6 +306,7 @@ final class BookScreen extends Screen {
                 int y = 33 + i * 42;
                 boolean active = index == i + scroll;
                 boolean hot = mx >= 8 && mx < split && my >= y && my < y + 40;
+                animate(g, 8, y, split - 11, 40, hot);
                 panel(
                         g,
                         8,
@@ -288,6 +342,7 @@ final class BookScreen extends Screen {
                         23,
                         y + 27,
                         active ? GOLD_HI : TEAL);
+                pose.popPose();
             }
             if (houses.size() > rows)
                 g.fill(
@@ -305,12 +360,27 @@ final class BookScreen extends Screen {
                 g.enableScissor(left + split + 10, top + 38, left + w - 13, top + h - 59);
                 drawModel(g, model, mid, (h - 22) / 2);
                 g.disableScissor();
+                if (!drag
+                        && model.image() == null
+                        && mx > split + 9
+                        && mx < w - 12
+                        && my >= 36
+                        && my < h - 58) {
+                    String hint =
+                            w - split > 195 ? "Drag to turn • Scroll to zoom" : "Drag / Scroll";
+                    int span = font.width(hint) / 2 + 5;
+                    g.pose().pushPose();
+                    g.pose().translate(0, 0, 450);
+                    round(g, mid - span, h - 74, 2 * span, 13, TEAL);
+                    center(g, hint, mid, h - 71, CREAM_HI);
+                    g.pose().popPose();
+                }
             }
             int n = house().getInt("replaced");
             center(
                     g,
                     n > 0
-                            ? n + " replaced with oak"
+                            ? n + " blocks skipped"
                             : mc.player.isCreative()
                                     ? "Creative • free"
                                     : "Available  " + amount(bank + cash),
@@ -322,12 +392,20 @@ final class BookScreen extends Screen {
                     split + 10,
                     h - 36,
                     w - split - 23,
-                    canBuy() ? "Position house" : "Need more emeralds",
+                    model == null ? "Loading…" : canBuy() ? "Position house" : "Need more emeralds",
                     canBuy(),
                     mx,
                     my);
         }
         pose.popPose();
+    }
+
+    final Miniature miniature = new Miniature();
+
+    @Override
+    public void removed() {
+        miniature.close();
+        super.removed();
     }
 
     void drawModel(GuiGraphics g, Model model, int cx, int cy) {
@@ -340,37 +418,32 @@ final class BookScreen extends Screen {
             return;
         }
         long now = System.nanoTime();
-        if (!drag && time != 0) angle += (now - time) * 1.3e-8f;
+        if (!drag && time != 0 && !manual) angle += (now - time) * 1.3e-8f;
         time = now;
         double x = house().getInt("w"), y = house().getInt("h"), z = house().getInt("l");
         double diagonal = Math.hypot(x, z);
-        float scale = (float) Math.min(available / diagonal, vertical / (y + diagonal * 0.55));
+        float scale =
+                zoom * (float) Math.min(available / diagonal, vertical / (y + diagonal * 0.55));
         g.flush();
         var p = g.pose();
         p.pushPose();
         p.translate(cx, cy, 180);
         p.scale(scale, -scale, scale);
-        p.mulPose(Axis.XP.rotationDegrees(28));
+        p.mulPose(Axis.XP.rotationDegrees(pitch));
         p.mulPose(Axis.YP.rotationDegrees(angle));
         p.translate(-x / 2, -y / 2, -z / 2);
-        var renderer = mc.getBlockRenderer();
-        for (var v : model.blocks()) {
-            p.pushPose();
-            p.translate(v.x(), v.y(), v.z());
-            renderer.renderSingleBlock(
-                    v.state(),
-                    p,
-                    g.bufferSource(),
-                    LightTexture.FULL_BRIGHT,
-                    OverlayTexture.NO_OVERLAY);
-            p.popPose();
-        }
+        miniature.prepare(model);
+        miniature.render(p, (int) x, (int) y, (int) z);
         p.popPose();
         g.flush();
     }
 
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        if (tab == 0 && x > left + split && x < left + w) {
+            zoom = Math.clamp(zoom + (float) dy * .12f, .5f, 3f);
+            return true;
+        }
         scroll = Math.clamp(scroll - (int) Math.signum(dy), 0, Math.max(0, houses.size() - rows));
         return true;
     }
@@ -379,12 +452,38 @@ final class BookScreen extends Screen {
     public boolean mouseClicked(double x, double y, int button) {
         x -= left;
         y -= top;
+        if (button == 1 && tab == 0 && x > split && x < w && y >= 30 && y < h - 55) {
+            manual = false;
+            zoom = 1;
+            pitch = 28;
+            angle = 32;
+            return true;
+        }
         if (button != 0 || x < 0 || x >= w || y < 0 || y >= h) return false;
+        px = x;
+        py = y;
+        pressed = net.minecraft.Util.getMillis();
         if (y < 30) {
-            if (x >= 49 && x < 49 + (admin ? 3 : 2) * 51 && y >= 6 && y < 26)
+            if (x >= 49 && x < 49 + (admin ? 4 : 2) * 51 && y >= 6 && y < 26)
                 tab = (int) (x - 49) / 51;
         } else if (tab != 0) {
             y -= (h - 176) / 2;
+            if (tab == 3 && admin) {
+                double dx = x - w / 2;
+                if (y >= 77 && y < 97 && Math.abs(dx) >= 43 && Math.abs(dx) < 99)
+                    draft = Math.clamp(draft + (dx > 0 ? 5 : -5), 25, 200);
+                if (y >= 125 && y < 145) {
+                    if (dx >= -100 && dx < -14) draft = 100;
+                    if (dx >= -8 && dx < 100 && draft != percent) {
+                        var t = new CompoundTag();
+                        t.putString("action", "prices");
+                        t.putInt("percent", draft);
+                        t.putInt("rev", revision);
+                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                                new Housy.Request(t));
+                    }
+                }
+            }
             if (tab == 1 && Math.abs(x - w / 2) <= 100 && y >= 78 && y < 148 && (y - 78) % 25 < 20)
                 request(new String[] {"deposit", "emeralds", "blocks"}[(int) (y - 78) / 25], "");
             if (tab == 2 && !sending && y >= 109 && y < 129 && Math.abs(x - w / 2) <= 130) {
@@ -402,7 +501,11 @@ final class BookScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double x, double y, int b, double dx, double dy) {
-        if (drag) angle += (float) dx;
+        if (drag) {
+            manual = true;
+            angle += (float) dx;
+            pitch = Math.clamp(pitch + (float) dy, -75, 85);
+        }
         return drag;
     }
 

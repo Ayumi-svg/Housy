@@ -44,7 +44,11 @@ final class Imports {
                 throw new IOException("Name already used. Rename your file.");
             byte[] bytes = upload.data().toByteArray();
             var house = Catalogue.parse(server, key, () -> new ByteArrayInputStream(bytes), null);
-            Path dest = Catalogue.dir.resolve("structures").resolve(key + ".nbt");
+            String ext = t.getString("ext");
+            if (ext.isEmpty()) ext = ".nbt";
+            if (!Set.of(".nbt", ".litematic", ".schem", ".schematic").contains(ext))
+                throw new IOException("Unsupported format");
+            Path dest = Catalogue.dir.resolve("structures").resolve(key + ext);
             Files.write(dest, bytes, StandardOpenOption.CREATE_NEW);
             Catalogue.houses.put(key, house);
             Catalogue.revision++;

@@ -178,8 +178,7 @@ public class HousyTests {
             h.assertTrue(parsed.meta().getInt("replaced") > 0, "Expected missing mod fallback");
             var saved = parsed.template().save(new CompoundTag()).getList("palette", 10).toString();
             h.assertTrue(
-                    saved.contains("minecraft:dirt_path") && saved.contains("minecraft:oak_planks"),
-                    saved);
+                    saved.contains("minecraft:dirt_path") && !saved.contains("removedmod:"), saved);
         }
         h.succeed();
     }
@@ -214,6 +213,127 @@ public class HousyTests {
             Files.deleteIfExists(path);
             Catalogue.houses.remove(id);
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void cameraControls(GameTestHelper h) {
+        for (var dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            h.assertTrue(
+                    Housy.movement(dir, 0) == dir.getCounterClockWise()
+                            && Housy.movement(dir, 1) == dir.getClockWise()
+                            && Housy.movement(dir, 2) == dir
+                            && Housy.movement(dir, 3) == dir.getOpposite(),
+                    "Wrong nudge for " + dir);
+        }
+        h.succeed();
+    }
+
+    static Catalogue.House load(GameTestHelper h, CompoundTag root) throws Exception {
+        var bytes = new java.io.ByteArrayOutputStream();
+        NbtIo.writeCompressed(root, bytes);
+        return Catalogue.parse(
+                h.getLevel().getServer(),
+                "converted",
+                () -> new java.io.ByteArrayInputStream(bytes.toByteArray()),
+                null);
+    }
+
+    @GameTest(template = "test")
+    public static void spongeAndLegacy(GameTestHelper h) throws Exception {
+        var base = new CompoundTag();
+        base.putShort("Width", (short) 2);
+        base.putShort("Height", (short) 1);
+        base.putShort("Length", (short) 1);
+        base.putInt("DataVersion", 3955);
+        var palette = new CompoundTag();
+        palette.putInt("minecraft:air", 0);
+        palette.putInt("minecraft:oak_stairs[facing=east]", 132);
+        byte[] encoded = {0, (byte) 132, 1};
+        for (int version = 1; version <= 3; version++) {
+            var r = base.copy();
+            r.putInt("Version", version);
+            var data = version == 3 ? new CompoundTag() : r;
+            data.put("Palette", palette);
+            data.putByteArray(version == 3 ? "Data" : "BlockData", encoded);
+            if (version == 3) {
+                r.put("Blocks", data);
+                var outer = new CompoundTag();
+                outer.put("Schematic", r);
+                r = outer;
+            }
+            var house = load(h, r);
+            h.assertTrue(
+                    house.meta().getInt("count") == 1
+                            && house.template().save(new CompoundTag()).toString().contains("east"),
+                    "Sponge " + version);
+        }
+        base.putByteArray("Blocks", new byte[] {1, 0});
+        base.putByteArray("Data", new byte[] {0, 0});
+        h.assertTrue(
+                load(h, base)
+                        .template()
+                        .save(new CompoundTag())
+                        .toString()
+                        .contains("minecraft:stone"),
+                "MCEdit stone conversion");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void litematica(GameTestHelper h) throws Exception {
+        var root = new CompoundTag();
+        root.putInt("MinecraftDataVersion", 3955);
+        var regions = new CompoundTag();
+        root.put("Regions", regions);
+        var palette = new ListTag();
+        for (String name : new String[] {"air", "stone", "glass", "sand", "bricks"}) {
+            var state = new CompoundTag();
+            state.putString("Name", "minecraft:" + name);
+            palette.add(state);
+        }
+        for (int i = 0; i < 2; i++) {
+            var r = new CompoundTag();
+            regions.put("part" + i, r);
+            var pos = new CompoundTag();
+            pos.putInt("x", 21 + i * 23);
+            r.put("Position", pos);
+            var size = new CompoundTag();
+            size.putInt("x", -22);
+            size.putInt("y", 1);
+            size.putInt("z", 1);
+            r.put("Size", size);
+            r.put("BlockStatePalette", palette);
+            // Index 21 starts at bit 63 and crosses a word boundary.
+            r.putLongArray("BlockStates", new long[] {Long.MIN_VALUE | 1, 1});
+        }
+        var house = load(h, root);
+        h.assertTrue(
+                house.meta().getInt("count") == 4
+                        && house.meta().getInt("w") == 45
+                        && house.template()
+                                .save(new CompoundTag())
+                                .toString()
+                                .contains("minecraft:sand"),
+                "Litematic regions or packed indices");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void priceSettings(GameTestHelper h) {
+        int normal = Catalogue.quote(9, 13, 9, 237, 100);
+        h.assertTrue(
+                normal == 500
+                        && Catalogue.quote(9, 13, 9, 237, 50) == 250
+                        && Catalogue.quote(9, 13, 9, 237, 200) == 1000,
+                "Price scaling");
+        var p = player(h);
+        p.getInventory().setItem(0, new ItemStack(Housy.BOOK.get()));
+        var request = Housy.message("prices");
+        request.putInt("percent", 25);
+        int before = Housy.PERCENT.get();
+        Housy.handle(p, request);
+        h.assertTrue(Housy.PERCENT.get() == before, "Unprivileged pricing change");
         h.succeed();
     }
 }
