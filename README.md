@@ -1,6 +1,12 @@
 # Housy
 
-Install **housy-1.0.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
+
+Remove any older Housy JAR first. Install **housy-1.1.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+
+## Try a home in Creative
+
+Search for **House Catalogue** in Creative or look in Tools & Utilities. Every Creative player can build without paying, including on multiplayer servers. Prices remain visible for comparison. The server checks game mode again on confirmation. Clearance, distance and world protection rules still apply.
 
 ## Buy a home
 
@@ -12,7 +18,7 @@ Craft a House Catalogue with this grid or use `/give @s housy:house_catalogue`.
 | Emerald block | Compass | Emerald block |
 | Gold ingot | Cartography table | Gold ingot |
 
-Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin it. **Deposit** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Withdraw up to one stack per click. Saved balances survive death.
+Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin it. **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Withdraw up to one stack per click. Saved balances survive death.
 
 Choose **Position house**. Keep holding the catalogue. The gold cube marks the template origin. Arrow keys move west/east/north/south, Page Up/Down change height, R rotates and M mirrors. Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. The server spends bank funds first, then checks inventory and shulker boxes in slot order. Breaking a block returns change in emeralds. Any change that cannot fit is credited to the bank.
 
@@ -27,7 +33,15 @@ The entire box must be clear of solid blocks, fluids, block entities and living 
 
 ## Add houses
 
-1. Export a gzip-compressed Java Edition structure block NBT using 1.21.1 block states. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
+### From the catalogue
+
+The world owner and level-4 operators can use **Import → Choose file** or drop a single Java structure onto the catalogue. Check the filename, then click **Import to server**. The host stores a copy in `config/housy/structures/` and refreshes everyone's catalogue immediately. Uploads are limited to 8 MiB and existing names cannot be overwritten. Use simple filenames like `spruce_retreat.nbt`. Letters are lowercased and spaces become underscores.
+
+Use only trusted files. Housy reads raw, gzip and zlib Java structure NBT. Older versions go through Minecraft's structure data fixer. Unknown blocks become oak planks and their block entity data is discarded. The catalogue reports the number replaced. The original file is unchanged. Newer structures are best effort. Unsupported properties or container items can be lost. Bedrock structures, schematic formats, world data and corrupted files are not supported.
+
+### From the server folder
+
+1. Export a Java Edition structure block NBT file. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
 2. Optionally put a PNG of the same name beside it (up to 800,000 bytes) for a static preview.
 3. Run `/housy reload` as an operator (level 2). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
 

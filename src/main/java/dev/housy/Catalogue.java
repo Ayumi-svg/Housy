@@ -83,8 +83,49 @@ final class Catalogue {
     }
 
     static void read(MinecraftServer server, String key, Source data, Source image) {
-        try (InputStream stream = data.open()) {
-            CompoundTag root = NbtIo.readCompressed(stream, NbtAccounter.create(64L << 20));
+        try {
+            houses.put(key, parse(server, key, data, image));
+        } catch (Exception e) {
+            LogUtils.getLogger().warn("Skipping house {}", key, e);
+        }
+    }
+
+    static House parse(MinecraftServer server, String key, Source data, Source image)
+            throws IOException {
+        try (var stream = new BufferedInputStream(data.open())) {
+            stream.mark(2);
+            int magic = stream.read();
+            stream.reset();
+            var budget = NbtAccounter.create(64L << 20);
+            InputStream decoded =
+                    switch (magic) {
+                        case 0x1f -> new java.util.zip.GZIPInputStream(stream);
+                        case 0x78 -> new java.util.zip.InflaterInputStream(stream);
+                        default -> stream;
+                    };
+            CompoundTag root;
+            try (var input = new DataInputStream(decoded)) {
+                root = NbtIo.read(input, budget);
+            }
+            if (!root.contains("blocks", 9)
+                    || !root.contains("size", 9)
+                    || (!root.contains("palette", 9) && !root.contains("palettes", 9)))
+                throw new IOException("Expected a Java structure with size, blocks and palette");
+            int version = NbtUtils.getDataVersion(root, 500);
+            int current =
+                    net.minecraft.SharedConstants.getCurrentVersion().getDataVersion().getVersion();
+            root.remove("entities");
+            if (version < current) {
+                try {
+                    root =
+                            net.minecraft.util.datafix.DataFixTypes.STRUCTURE
+                                    .updateToCurrentVersion(
+                                            server.getFixerUpper(), root.copy(), version);
+                } catch (RuntimeException ex) {
+                    LogUtils.getLogger()
+                            .warn("Version conversion failed for {}, trying raw palette", key, ex);
+                }
+            }
             ListTag size = root.getList("size", 3);
             int w = size.getInt(0), h = size.getInt(1), l = size.getInt(2);
             if (w < 1 || h < 1 || l < 1 || w > 256 || l > 256 || h > 256 || w * h * l > 500000)
@@ -95,10 +136,17 @@ final class Catalogue {
             }
             root.remove("entities");
             ListTag palette = root.getList("palette", 10), blocks = root.getList("blocks", 10);
+            var replaced = new BitSet();
+            int substitutions = 0;
             for (int i = 0; i < palette.size(); i++) {
                 var id = ResourceLocation.parse(palette.getCompound(i).getString("Name"));
-                if (!BuiltInRegistries.BLOCK.containsKey(id))
-                    throw new IOException("Missing block " + id);
+                if (!BuiltInRegistries.BLOCK.containsKey(id)) {
+                    LogUtils.getLogger().warn("{}: substituting oak planks for {}", key, id);
+                    var fallback = new CompoundTag();
+                    fallback.putString("Name", "minecraft:oak_planks");
+                    palette.set(i, fallback);
+                    replaced.set(i);
+                }
             }
             var seen = new BitSet();
             for (int i = blocks.size() - 1; i >= 0; i--) {
@@ -106,6 +154,10 @@ final class Catalogue {
                 int state = block.getInt("state");
                 if (state < 0 || state >= palette.size())
                     throw new IOException("Invalid palette index");
+                if (replaced.get(state)) {
+                    block.remove("nbt");
+                    substitutions++;
+                }
                 String name = palette.getCompound(state).getString("Name");
                 if (Set.of("air", "cave_air", "void_air", "structure_void")
                         .contains(name.replace("minecraft:", ""))) {
@@ -139,6 +191,7 @@ final class Catalogue {
                             .collect(Collectors.joining(" "));
             int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, blocks.size());
             if (price <= 0) throw new IOException("Invalid price");
+            meta.putInt("replaced", substitutions);
             meta.putString("id", key);
             meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
             meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
@@ -175,9 +228,7 @@ final class Catalogue {
                     }
                 } catch (IOException ignored) {
                 }
-            houses.put(key, new House(meta, template, out.toByteArray(), png));
-        } catch (Exception e) {
-            LogUtils.getLogger().warn("Skipping house {}", key, e);
+            return new House(meta, template, out.toByteArray(), png);
         }
     }
 }

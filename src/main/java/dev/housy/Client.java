@@ -68,6 +68,7 @@ public class Client {
     static ListTag houses = new ListTag();
     static int revision, rotation;
     static long bank, cash;
+    static boolean admin;
     static CompoundTag selected;
     static BlockPos origin;
     static boolean mirrored;
@@ -108,10 +109,14 @@ public class Client {
                 if (mc.screen instanceof BookScreen) mc.setScreen(new BookScreen());
             }
             case "funds", "open" -> {
+                admin = tag.getBoolean("admin");
                 bank = tag.getLong("bank");
                 cash = tag.getLong("cash");
                 if (tag.getString("action").equals("open") && selected == null)
                     mc.setScreen(new BookScreen());
+            }
+            case "result" -> {
+                if (mc.screen instanceof BookScreen b) b.result(tag);
             }
             case "preview" -> {
                 if (tag.getInt("rev") != revision) return;

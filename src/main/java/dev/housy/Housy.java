@@ -87,6 +87,10 @@ public class Housy {
 
     public Housy(IEventBus bus, ModContainer container) {
         ITEMS.register(bus);
+        bus.addListener(
+                (net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e) -> {
+                    if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(BOOK.get());
+                });
         TYPES.register(bus);
         container.registerConfig(ModConfig.Type.SERVER, CONFIG.build());
         bus.addListener(Housy::packets);
@@ -130,7 +134,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("1");
+        var reg = event.registrar("2");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -169,6 +173,7 @@ public class Housy {
 
     static void funds(ServerPlayer p, String action) {
         var tag = message(action);
+        tag.putBoolean("admin", Imports.allowed(p));
         tag.putLong("bank", p.getData(BANK.get()));
         tag.putLong("cash", new Wallet(p).cash());
         send(p, tag);
@@ -185,6 +190,10 @@ public class Housy {
         String action = tag.getString("action");
         String id = tag.getString("id");
         var house = Catalogue.houses.get(id);
+        if (action.equals("import")) {
+            Imports.receive(p, tag);
+            return;
+        }
         if (action.equals("preview")) {
             if (house == null || !sent.computeIfAbsent(p, k -> new HashSet<>()).add(id)) return;
             var data = house.png() != null ? house.png() : house.preview();
@@ -267,9 +276,11 @@ public class Housy {
                 return "Blocked or protected at " + pos.toShortString();
         }
         int price = house.meta().getInt("price");
-        if (!new Wallet(p).pay(price)) return "Insufficient emeralds";
+        boolean free = p.isCreative();
+        if (!free && !new Wallet(p).pay(price)) return "Insufficient emeralds";
         if (house.template().placeInWorld(level, origin, origin, settings, level.random, 2))
             return "Built " + house.meta().getString("name");
+        if (free) return "Placement failed";
         p.setData(BANK.get(), p.getData(BANK.get()) + price);
         return "Placement failed. Refunded to bank.";
     }

@@ -1,6 +1,7 @@
 package dev.housy;
 
 import static dev.housy.Client.*;
+import static dev.housy.Cozy.*;
 
 import com.mojang.math.Axis;
 
@@ -13,10 +14,9 @@ import net.minecraft.network.chat.Component;
 
 final class BookScreen extends Screen {
     int left, top, w, h, split, scroll, index, rows;
-    boolean deposit, drag;
+    boolean drag;
     float angle = 32;
     long time;
-    static final int MINT = 0xff77edbd, WHITE = 0xffedf5f2, DIM = 0xffa9baba;
 
     BookScreen() {
         super(Component.literal("Housy"));
@@ -34,7 +34,7 @@ final class BookScreen extends Screen {
         left = (width - w) / 2;
         top = (height - h) / 2;
         split = w * 46 / 100;
-        rows = Math.max(1, (h - 37) / 42);
+        rows = Math.max(1, (h - 42) / 42);
         select(index);
     }
 
@@ -53,19 +53,118 @@ final class BookScreen extends Screen {
         return String.format(java.util.Locale.US, "%,d", n);
     }
 
+    int tab;
+    java.nio.file.Path file;
+    String status = "";
+    boolean sending;
+    final long opened = net.minecraft.Util.getMillis();
+
+    void result(CompoundTag tag) {
+        sending = false;
+        if (tag.contains("error")) {
+            tab = 2;
+            status = tag.getString("error");
+            return;
+        }
+        for (int i = 0; i < houses.size(); i++)
+            if (houses.getCompound(i).getString("id").equals(tag.getString("selected"))) {
+                tab = 0;
+                scroll = Math.min(i, Math.max(0, houses.size() - rows));
+                select(i);
+                break;
+            }
+    }
+
+    void choose() {
+        try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            var filter = stack.pointers(stack.UTF8("*.nbt"));
+            String path =
+                    org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(
+                            "Choose a trusted Java structure",
+                            "",
+                            filter,
+                            "Minecraft structure",
+                            false);
+            if (path != null) {
+                file = java.nio.file.Path.of(path);
+                status = "";
+            }
+        } catch (RuntimeException | LinkageError e) {
+            status = "File picker unavailable. Drop a file here.";
+        }
+    }
+
+    @Override
+    public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
+        if (admin && !sending && paths.size() == 1) {
+            tab = 2;
+            file = paths.getFirst();
+            status = "";
+        }
+    }
+
+    void upload() {
+        if (file == null || sending || !admin) return;
+        String name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (!name.endsWith(".nbt")) {
+            status = "Choose a .nbt file.";
+            return;
+        }
+        String key =
+                name.substring(0, name.length() - 4)
+                        .replaceAll("[^a-z0-9_-]+", "_")
+                        .replaceFirst("^[-_]+", "");
+        if (key.isEmpty() || key.length() > 80) {
+            status = "Rename with 1–80 letters or digits.";
+            return;
+        }
+        try (var in = java.nio.file.Files.newInputStream(file)) {
+            byte[] bytes = in.readNBytes(Imports.LIMIT + 1);
+            if (bytes.length == 0 || bytes.length > Imports.LIMIT) {
+                status = "Select a nonempty file up to 8 MiB.";
+                return;
+            }
+            sending = true;
+            status = "Importing…";
+            for (int i = 0; i < bytes.length; i += Imports.CHUNK) {
+                int end = Math.min(bytes.length, i + Imports.CHUNK);
+                var t = new CompoundTag();
+                t.putString("action", "import");
+                t.putInt("rev", revision);
+                t.putString("id", key);
+                t.putInt("at", i);
+                t.putBoolean("last", end == bytes.length);
+                t.putByteArray("data", java.util.Arrays.copyOfRange(bytes, i, end));
+                net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Housy.Request(t));
+            }
+        } catch (Exception e) {
+            sending = false;
+            status = "Could not read or send file.";
+        }
+    }
+
     boolean canBuy() {
-        return !houses.isEmpty() && bank >= house().getInt("price") - cash;
+        return !houses.isEmpty()
+                && (mc.player.isCreative() || bank >= house().getInt("price") - cash);
     }
 
     void center(GuiGraphics g, String text, int x, int y, int color) {
-        g.drawCenteredString(font, text, x, y, color);
+        Cozy.center(g, font, text, x, y, color);
     }
 
     void button(
             GuiGraphics g, int x, int y, int size, String label, boolean enabled, int mx, int my) {
-        boolean hover = mx >= x && mx < x + size && my >= y && my < y + 20;
-        g.fill(x, y, x + size, y + 20, !enabled ? 0xff313f44 : hover ? 0xff97ffd4 : MINT);
-        center(g, label, x + size / 2, y + 6, enabled ? 0xff102522 : DIM);
+        boolean hot = mx >= x && mx < x + size && my >= y && my < y + 20;
+        Cozy.panel(
+                g,
+                x,
+                y,
+                size,
+                20,
+                !enabled ? GREY : hot ? GREEN_HI : GREEN,
+                enabled ? GREEN_HI : GREY_HI,
+                enabled ? GREEN_LO : GREY_LO);
+        center(g, label, x + size / 2, y + 6, TEXT);
     }
 
     @Override
@@ -76,43 +175,101 @@ final class BookScreen extends Screen {
         var pose = g.pose();
         pose.pushPose();
         pose.translate(left, top, 0);
-        g.fill(0, 0, w, h, 0xff111e24);
-        g.fill(0, 0, w, 28, 0xff20353a);
-        g.drawString(font, "HOUSY", 10, 10, MINT);
-        g.drawString(font, "Homes", 63, 10, deposit ? DIM : WHITE);
-        g.drawString(font, "Deposit", 113, 10, deposit ? WHITE : DIM);
-        g.fill(deposit ? 110 : 60, 26, deposit ? 154 : 100, 28, MINT);
-        String balance = "Bank  " + amount(bank);
-        g.drawString(font, balance, w - 10 - font.width(balance), 10, MINT);
-        if (deposit) {
-            int x = w / 2;
-            center(g, "Catalogue Bank", x, 41, WHITE);
-            center(g, amount(bank) + " saved   /   " + amount(cash) + " carried", x, 57, MINT);
-            button(g, x - 100, 79, 200, "Deposit all • including shulkers", cash > 0, mx, my);
-            button(g, x - 100, 105, 200, "Withdraw up to 64 emeralds", bank > 0, mx, my);
-            button(g, x - 100, 131, 200, "Withdraw up to 64 blocks", bank >= 9, mx, my);
-            center(g, "1 block = 9 emeralds", x, 161, DIM);
-        } else if (houses.isEmpty()) center(g, "No houses loaded", w / 2, h / 2, DIM);
-        else {
+        popIn(g, opened, w / 2, h / 2);
+        wood(g, 0, 0, w, h);
+        title(g, font, "Housy", 10, 12);
+        String[] labels = {"Homes", "Bank", "Import"};
+        for (int i = 0; i < (admin ? 3 : 2); i++) {
+            int x = 49 + i * 51;
+            boolean hot = mx >= x && mx < x + 49 && my >= 6 && my < 26;
+            panel(
+                    g,
+                    x,
+                    6,
+                    49,
+                    20,
+                    tab == i ? GOLD : hot ? CREAM_HI : CREAM,
+                    tab == i ? GOLD_HI : CREAM_HI,
+                    tab == i ? GOLD_LO : CREAM_LO);
+            center(g, labels[i], x + 24, 12, TEXT);
+        }
+        String balance = amount(bank);
+        int bx = w - font.width(balance) - 12;
+        gem(g, bx - 10, 13);
+        title(g, font, balance, bx, 12);
+        if (tab != 0 || houses.isEmpty()) {
+            card(g, 7, 31, w - 14, h - 40);
+            int x = w / 2, y = (h - 176) / 2;
+            if (tab == 1) {
+                center(g, "Catalogue Bank", x, y + 42, TEXT);
+                center(
+                        g,
+                        amount(bank) + " saved   /   " + amount(cash) + " carried",
+                        x,
+                        y + 58,
+                        TEAL);
+                button(
+                        g,
+                        x - 100,
+                        y + 78,
+                        200,
+                        "Deposit all • including shulkers",
+                        cash > 0,
+                        mx,
+                        my);
+                button(g, x - 100, y + 103, 200, "Withdraw up to 64 emeralds", bank > 0, mx, my);
+                button(g, x - 100, y + 128, 200, "Withdraw up to 64 blocks", bank >= 9, mx, my);
+                center(g, "1 block = 9 emeralds", x, y + 153, TEXT_SOFT);
+            } else if (tab == 2) {
+                center(g, "Import a house", x, y + 41, TEXT);
+                center(g, "Only use trusted Java .nbt files up to 8 MiB.", x, y + 56, TEXT_SOFT);
+                center(g, "Shared with everyone on this server.", x, y + 69, TEAL);
+                well(g, x - 130, y + 84, 260, 19, CREAM_LO);
+                center(
+                        g,
+                        file == null
+                                ? "Drop a file here or click Choose file"
+                                : font.plainSubstrByWidth(file.getFileName().toString(), 250),
+                        x,
+                        y + 90,
+                        TEXT);
+                button(g, x - 130, y + 109, 126, "Choose file", !sending, mx, my);
+                button(
+                        g,
+                        x + 4,
+                        y + 109,
+                        126,
+                        "Import to server",
+                        file != null && !sending,
+                        mx,
+                        my);
+                center(g, "config/housy/structures/", x, y + 135, TEXT_SOFT);
+                center(g, font.plainSubstrByWidth(status, w - 28), x, y + 149, RED_LO);
+            } else center(g, "No homes loaded", x, h / 2, TEXT);
+        } else {
+            well(g, 6, 30, split - 5, h - 39, WOOD_DEEP);
             for (int i = 0; i < rows && i + scroll < houses.size(); i++) {
                 var m = houses.getCompound(i + scroll);
                 int y = 33 + i * 42;
                 boolean active = index == i + scroll;
-                g.fill(
-                        5,
+                boolean hot = mx >= 8 && mx < split && my >= y && my < y + 40;
+                panel(
+                        g,
+                        8,
                         y,
-                        split - 3,
-                        y + 40,
-                        active
-                                ? 0xff274743
-                                : mx < split && my >= y && my < y + 40 ? 0xff25373e : 0xff1a2b31);
-                if (active) g.fill(5, y, 7, y + 40, MINT);
-                g.drawString(
+                        split - 11,
+                        40,
+                        active ? TEAL : hot ? CREAM_HI : CREAM,
+                        active ? TEAL_HI : CREAM_HI,
+                        active ? TEAL_LO : CREAM_LO);
+                text(
+                        g,
                         font,
-                        font.plainSubstrByWidth(m.getString("name"), split - 19),
-                        11,
-                        y + 4,
-                        WHITE);
+                        font.plainSubstrByWidth(m.getString("name"), split - 31),
+                        14,
+                        y + 5,
+                        active ? TEXT_LIGHT : TEXT);
+                if (active) star(g, split - 15, y + 5, true);
                 String dim =
                         m.getInt("w")
                                 + "×"
@@ -122,13 +279,15 @@ final class BookScreen extends Screen {
                                 + "  "
                                 + amount(m.getInt("count"))
                                 + " blocks";
-                g.drawString(font, dim, 11, y + 15, DIM);
-                g.drawString(
+                text(g, font, dim, 14, y + 16, active ? CREAM : TEXT_SOFT);
+                gem(g, 14, y + 28);
+                text(
+                        g,
                         font,
-                        m.getString("tier") + "   " + amount(m.getInt("price")) + " emeralds",
-                        11,
+                        amount(m.getInt("price")) + "  /  " + m.getString("tier"),
+                        23,
                         y + 27,
-                        MINT);
+                        active ? GOLD_HI : TEAL);
             }
             if (houses.size() > rows)
                 g.fill(
@@ -136,23 +295,34 @@ final class BookScreen extends Screen {
                         33 + scroll * rows * 42 / houses.size(),
                         split,
                         33 + (scroll + rows) * rows * 42 / houses.size(),
-                        MINT);
+                        GOLD);
             int mid = (w + split) / 2;
-            g.fill(split + 5, 33, w - 5, h - 55, 0xff1b3037);
+            card(g, split + 4, 30, w - split - 11, h - 39);
+            well(g, split + 9, 36, w - split - 21, h - 94, 0xffc6dcd0);
             var model = models.get(house().getString("id"));
-            if (model == null) center(g, "Loading…", mid, h / 2, DIM);
+            if (model == null) center(g, "Loading…", mid, h / 2, TEAL);
             else {
-                g.enableScissor(left + split + 5, top + 33, left + w - 5, top + h - 55);
+                g.enableScissor(left + split + 10, top + 38, left + w - 13, top + h - 59);
                 drawModel(g, model, mid, (h - 22) / 2);
                 g.disableScissor();
             }
-            center(g, "Available  " + amount(bank + cash), mid, h - 45, DIM);
+            int n = house().getInt("replaced");
+            center(
+                    g,
+                    n > 0
+                            ? n + " replaced with oak"
+                            : mc.player.isCreative()
+                                    ? "Creative • free"
+                                    : "Available  " + amount(bank + cash),
+                    mid,
+                    h - 51,
+                    n > 0 ? RED_LO : TEAL);
             button(
                     g,
-                    split + 6,
-                    h - 30,
-                    w - split - 12,
-                    canBuy() ? "Position house" : "More emeralds needed",
+                    split + 10,
+                    h - 36,
+                    w - split - 23,
+                    canBuy() ? "Position house" : "Need more emeralds",
                     canBuy(),
                     mx,
                     my);
@@ -161,7 +331,7 @@ final class BookScreen extends Screen {
     }
 
     void drawModel(GuiGraphics g, Model model, int cx, int cy) {
-        int available = w - split - 18, vertical = h - 98;
+        int available = w - split - 26, vertical = h - 102;
         if (model.image() != null) {
             float scale =
                     Math.min((float) available / model.width(), (float) vertical / model.height());
@@ -210,15 +380,21 @@ final class BookScreen extends Screen {
         x -= left;
         y -= top;
         if (button != 0 || x < 0 || x >= w || y < 0 || y >= h) return false;
-        if (y < 28) {
-            if (x >= 56 && x < 159) deposit = x >= 105;
-        } else if (deposit) {
-            if (Math.abs(x - w / 2) <= 100 && y >= 79 && y < 151 && (y - 79) % 26 < 20)
-                request(new String[] {"deposit", "emeralds", "blocks"}[(int) (y - 79) / 26], "");
+        if (y < 30) {
+            if (x >= 49 && x < 49 + (admin ? 3 : 2) * 51 && y >= 6 && y < 26)
+                tab = (int) (x - 49) / 51;
+        } else if (tab != 0) {
+            y -= (h - 176) / 2;
+            if (tab == 1 && Math.abs(x - w / 2) <= 100 && y >= 78 && y < 148 && (y - 78) % 25 < 20)
+                request(new String[] {"deposit", "emeralds", "blocks"}[(int) (y - 78) / 25], "");
+            if (tab == 2 && !sending && y >= 109 && y < 129 && Math.abs(x - w / 2) <= 130) {
+                if (x < w / 2 - 4) choose();
+                else if (x >= w / 2 + 4) upload();
+            }
         } else if (x < split && y >= 33) {
             int row = (int) (y - 33) / 42;
             if (row < rows && scroll + row < houses.size()) select(scroll + row);
-        } else if (x >= split + 6 && x < w - 6 && y >= h - 30 && y < h - 10 && canBuy())
+        } else if (x >= split + 10 && x < w - 13 && y >= h - 36 && y < h - 16 && canBuy())
             start(house());
         else if (x >= split && y < h - 55) drag = true;
         return true;

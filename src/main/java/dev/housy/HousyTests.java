@@ -135,4 +135,85 @@ public class HousyTests {
                 result);
         h.succeed();
     }
+
+    @GameTest(template = "test")
+    public static void freeCreative(GameTestHelper h) {
+        var p = player(h);
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        var result = Housy.build(p, Catalogue.houses.get("pine_lodge"), origin, 1, false);
+        h.assertTrue(
+                result.startsWith("Built ")
+                        && p.getData(Housy.BANK.get()) == 0
+                        && new Wallet(p).cash() == 0,
+                result);
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void compatibility(GameTestHelper h) throws Exception {
+        var root = Catalogue.houses.get("pine_lodge").template().save(new CompoundTag());
+        root.putInt("DataVersion", 2586);
+        var palette = root.getList("palette", 10);
+        palette.getCompound(0).putString("Name", "minecraft:grass_path");
+        palette.getCompound(1).putString("Name", "removedmod:polished_tiles");
+        for (int i = 0; i < 3; i++) {
+            var out = new java.io.ByteArrayOutputStream();
+            try (var encoded =
+                    new java.io.DataOutputStream(
+                            switch (i) {
+                                case 1 -> new java.util.zip.GZIPOutputStream(out);
+                                case 2 -> new java.util.zip.DeflaterOutputStream(out);
+                                default -> out;
+                            })) {
+                NbtIo.write(root, encoded);
+            }
+            var parsed =
+                    Catalogue.parse(
+                            h.getLevel().getServer(),
+                            "legacy",
+                            () -> new java.io.ByteArrayInputStream(out.toByteArray()),
+                            null);
+            h.assertTrue(parsed.meta().getInt("replaced") > 0, "Expected missing mod fallback");
+            var saved = parsed.template().save(new CompoundTag()).getList("palette", 10).toString();
+            h.assertTrue(
+                    saved.contains("minecraft:dirt_path") && saved.contains("minecraft:oak_planks"),
+                    saved);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void importAccess(GameTestHelper h) throws Exception {
+        var testAdmin =
+                new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "Architect")) {
+                    @Override
+                    public boolean hasPermissions(int level) {
+                        return level <= 4;
+                    }
+                };
+        var id = "test_" + UUID.randomUUID();
+        var path = Catalogue.dir.resolve("structures").resolve(id + ".nbt");
+        var data = new java.io.ByteArrayOutputStream();
+        NbtIo.writeCompressed(
+                Catalogue.houses.get("pine_lodge").template().save(new CompoundTag()), data);
+        var msg = new CompoundTag();
+        msg.putString("id", id);
+        msg.putByteArray("data", data.toByteArray());
+        msg.putBoolean("last", true);
+        try {
+            Imports.receive(player(h), msg);
+            h.assertTrue(!Files.exists(path), "Unprivileged upload");
+            Imports.receive(testAdmin, msg);
+            h.assertTrue(Files.exists(path) && Catalogue.houses.containsKey(id), "Import missing");
+            msg.putByteArray("data", new byte[] {0});
+            Imports.receive(testAdmin, msg);
+            h.assertTrue(Files.size(path) == data.size(), "Import overwrote a file");
+        } finally {
+            Files.deleteIfExists(path);
+            Catalogue.houses.remove(id);
+        }
+        h.succeed();
+    }
 }
