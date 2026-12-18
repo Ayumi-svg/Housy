@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.2.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.2.1.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Try a home in Creative
 

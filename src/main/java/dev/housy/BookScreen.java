@@ -9,9 +9,14 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 final class BookScreen extends Screen {
     int left, top, w, h, split, scroll, index, rows;
+    private final ItemStack blockIcon = new ItemStack(Items.EMERALD_BLOCK);
+    private final ItemStack emeraldIcon = new ItemStack(Items.EMERALD);
+    private int fixedCount;
     boolean drag, manual;
     float angle = 32;
     long time;
@@ -33,6 +38,11 @@ final class BookScreen extends Screen {
         top = (height - h) / 2;
         split = w * 46 / 100;
         rows = Math.max(1, (h - 42) / 42);
+        if (houses.size() > rows) rows = Math.max(1, (h - 60) / 42);
+        scroll = Math.clamp(scroll, 0, Math.max(0, houses.size() - rows));
+        fixedCount = 0;
+        for (int i = 0; i < houses.size(); i++)
+            if (houses.getCompound(i).getBoolean("fixed")) fixedCount++;
         select(index);
     }
 
@@ -245,28 +255,30 @@ final class BookScreen extends Screen {
             card(g, 7, 31, w - 14, h - 40);
             int x = w / 2, y = (h - 176) / 2;
             if (tab == 1) {
-                center(g, "Catalogue Bank", x, y + 42, TEXT);
+                center(g, "Emerald Bank", x, y + 40, TEXT);
                 center(
                         g,
-                        amount(bank) + " saved   /   " + amount(cash) + " carried",
+                        amount(bank) + " saved  •  " + amount(cash) + " carried",
                         x,
-                        y + 58,
+                        y + 54,
                         TEAL);
-                button(
-                        g,
-                        x - 100,
-                        y + 78,
-                        200,
-                        "Deposit all • including shulkers",
-                        cash > 0,
-                        mx,
-                        my);
-                button(g, x - 100, y + 103, 200, "Withdraw up to 64 emeralds", bank > 0, mx, my);
-                button(g, x - 100, y + 128, 200, "Withdraw up to 64 blocks", bank >= 9, mx, my);
-                center(g, "1 block = 9 emeralds", x, y + 153, TEXT_SOFT);
+
+                button(g, x - 100, y + 69, 200, "Deposit all", cash > 0, mx, my);
+                center(g, "Includes emeralds in shulker boxes", x, y + 92, TEXT_SOFT);
+
+                center(g, "Withdraw up to 64", x, y + 107, TEXT);
+                button(g, x - 100, y + 119, 97, "Emeralds", bank > 0, mx, my);
+                button(g, x + 3, y + 119, 97, "Blocks", bank >= 9, mx, my);
+
+                round(g, x - 79, y + 144, 158, 17, CREAM_LO);
+                g.renderItem(blockIcon, x - 73, y + 144);
+                text(g, font, "1 block", x - 54, y + 149, TEXT);
+                center(g, "=", x - 8, y + 149, TEXT_SOFT);
+                g.renderItem(emeraldIcon, x - 1, y + 144);
+                text(g, font, "9 emeralds", x + 17, y + 149, TEAL);
             } else if (tab == 2) {
                 center(g, "Import a house", x, y + 41, TEXT);
-                center(g, "NBT / SCHEM / SCHEMATIC / LITEMATIC", x, y + 56, TEXT_SOFT);
+                center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 56, TEXT_SOFT);
                 center(g, "Trusted files only • 8 MiB • Shared with server", x, y + 69, TEAL);
                 well(g, x - 130, y + 84, 260, 19, CREAM_LO);
                 center(
@@ -295,9 +307,17 @@ final class BookScreen extends Screen {
                 button(g, x - 99, y + 77, 56, "- 5%", draft > 25, mx, my);
                 button(g, x + 43, y + 77, 56, "+ 5%", draft < 200, mx, my);
                 center(g, draft + "%", x, y + 83, TEXT);
-                center(g, "Fixed house prices stay unchanged.", x, y + 105, TEXT_SOFT);
+                if (fixedCount > 0)
+                    center(
+                            g,
+                            fixedCount == 1
+                                    ? "1 home keeps its fixed price"
+                                    : fixedCount + " homes keep their fixed prices",
+                            x,
+                            y + 105,
+                            TEXT_SOFT);
                 button(g, x - 100, y + 125, 86, "Reset", draft != 100, mx, my);
-                button(g, x - 8, y + 125, 108, "Apply to all", draft != percent, mx, my);
+                button(g, x - 8, y + 125, 108, "Apply changes", draft != percent, mx, my);
             } else center(g, "No homes loaded", x, h / 2, TEXT);
         } else {
             well(g, 6, 30, split - 5, h - 39, WOOD_DEEP);
@@ -338,19 +358,30 @@ final class BookScreen extends Screen {
                 text(
                         g,
                         font,
-                        amount(m.getInt("price")) + "  /  " + m.getString("tier"),
+                        amount(m.getInt("price")) + "  •  " + m.getString("tier"),
                         23,
                         y + 27,
                         active ? GOLD_HI : TEAL);
                 pose.popPose();
             }
-            if (houses.size() > rows)
+            if (houses.size() > rows) {
+                boolean more = scroll + rows < houses.size();
+                int cy = (33 + rows * 42 + h - 9) / 2;
+                String hint = more ? "Scroll down for more" : "Back to top";
+                int cx = split / 2;
+                int arrow = cx - font.width(hint) / 2 - 6;
+                for (int i = 0; i < 4; i++) {
+                    int line = cy + (more ? i - 2 : 1 - i);
+                    g.fill(arrow - 3 + i, line, arrow + 4 - i, line + 1, GOLD_HI);
+                }
+                center(g, hint, cx + 6, cy - 4, CREAM_HI);
                 g.fill(
                         split - 2,
                         33 + scroll * rows * 42 / houses.size(),
                         split,
                         33 + (scroll + rows) * rows * 42 / houses.size(),
                         GOLD);
+            }
             int mid = (w + split) / 2;
             card(g, split + 4, 30, w - split - 11, h - 39);
             well(g, split + 9, 36, w - split - 21, h - 94, 0xffc6dcd0);
@@ -367,7 +398,7 @@ final class BookScreen extends Screen {
                         && my >= 36
                         && my < h - 58) {
                     String hint =
-                            w - split > 195 ? "Drag to turn • Scroll to zoom" : "Drag / Scroll";
+                            w - split > 195 ? "Drag to turn • Scroll to zoom" : "Drag • Scroll";
                     int span = font.width(hint) / 2 + 5;
                     g.pose().pushPose();
                     g.pose().translate(0, 0, 450);
@@ -484,8 +515,14 @@ final class BookScreen extends Screen {
                     }
                 }
             }
-            if (tab == 1 && Math.abs(x - w / 2) <= 100 && y >= 78 && y < 148 && (y - 78) % 25 < 20)
-                request(new String[] {"deposit", "emeralds", "blocks"}[(int) (y - 78) / 25], "");
+            if (tab == 1) {
+                double dx = x - w / 2;
+                if (dx >= -100 && dx < 100 && y >= 69 && y < 89 && cash > 0) request("deposit", "");
+                if (y >= 119 && y < 139) {
+                    if (dx >= -100 && dx < -3 && bank > 0) request("emeralds", "");
+                    if (dx >= 3 && dx < 100 && bank >= 9) request("blocks", "");
+                }
+            }
             if (tab == 2 && !sending && y >= 109 && y < 129 && Math.abs(x - w / 2) <= 130) {
                 if (x < w / 2 - 4) choose();
                 else if (x >= w / 2 + 4) upload();
@@ -493,6 +530,11 @@ final class BookScreen extends Screen {
         } else if (x < split && y >= 33) {
             int row = (int) (y - 33) / 42;
             if (row < rows && scroll + row < houses.size()) select(scroll + row);
+            else if (houses.size() > rows && y < h - 9)
+                scroll =
+                        scroll + rows < houses.size()
+                                ? Math.min(scroll + rows, houses.size() - rows)
+                                : 0;
         } else if (x >= split + 10 && x < w - 13 && y >= h - 36 && y < h - 16 && canBuy())
             start(house());
         else if (x >= split && y < h - 55) drag = true;
