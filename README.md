@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.5.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.6.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Try a home in Creative
 
@@ -42,12 +42,32 @@ When the house overlaps an obstacle, the server shows a warning with the number 
 
 A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The origin must be within 48 blocks by default. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
 
-| Starter | Tier | W × H × L | Blocks | Emeralds |
+## Default catalogue
+
+The JAR includes 18 structures. No extra files are required. The Homes preview shows the author when the file supplies one. [Build credits and compatibility notes](STRUCTURES.md) are also included in the JAR. Farms include the build only. Add villagers and other entities yourself and check redstone and plant growth after placement.
+
+To supply a verified credit, set `"author"` on the structure's entry in `config/housy/overrides.json`, for example `{"lighthouse": {"author": "Builder Name"}}`, then run `/housy reload`. An empty string hides the label. Removing this setting restores the embedded credit.
+
+| Structure | Tier | W × H × L | Blocks | Default emeralds |
 | --- | --- | --- | ---: | ---: |
-| Pine Lodge | Small | 9 × 13 × 9 | 237 | 500 |
-| Birch Hall | Medium | 15 × 18 × 17 | 1,090 | 3,800 |
-| Cherry Villa | Large | 25 × 23 × 25 | 3,343 | 17,000 |
-| Grand Oak Mansion | Mansion | 41 × 28 × 43 | 10,856 | 88,000 |
+| Medieval House | Small | 17 × 12 × 11 | 671 | 1,950 |
+| Small Snowy Mountain House | Medium | 13 × 12 × 13 | 887 | 2,600 |
+| Cozy Farmhouse | Medium | 18 × 15 × 21 | 1,105 | 4,400 |
+| Small Starter House | Medium | 18 × 11 × 20 | 1,283 | 4,800 |
+| Lighthouse | Medium | 15 × 37 × 16 | 1,641 | 6,200 |
+| Small Farm House | Medium | 24 × 10 × 24 | 1,464 | 6,600 |
+| Simple Sugar Cane Farm | Medium | 11 × 12 × 29 | 1,834 | 7,000 |
+| Medieval Windmill House | Medium | 24 × 14 × 22 | 1,648 | 7,400 |
+| Large Medieval House | Large | 32 × 25 × 31 | 3,654 | 22,500 |
+| Lumber Mill | Large | 37 × 25 × 37 | 3,132 | 22,500 |
+| Medieval House With Tower | Large | 27 × 38 × 21 | 4,238 | 23,000 |
+| Windmill | Large | 39 × 44 × 39 | 3,415 | 29,500 |
+| Dark Oak Estate | Large | 42 × 19 × 30 | 5,672 | 37,500 |
+| Medieval Manor | Mansion | 32 × 36 × 35 | 6,152 | 42,000 |
+| Villager Farm | Mansion | 31 × 41 × 48 | 5,744 | 45,000 |
+| Rustic Survival House | Mansion | 50 × 32 × 44 | 9,471 | 83,000 |
+| Christmas House | Mansion | 64 × 64 × 48 | 12,730 | 147,000 |
+| Snowman Hut | Mansion | 55 × 44 × 49 | 15,785 | 159,000 |
 
 ## Add houses
 

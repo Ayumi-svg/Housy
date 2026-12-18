@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.150'
 }
 
-version = '1.5.0'
+version = '1.6.0'
 group = 'dev.housy'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
@@ -24,5 +24,6 @@ neoForge {
 
 tasks.named('jar') {
     from('LICENSE')
-    exclude 'dev/housy/HousyTests*.class', 'data/housy/structure/test.nbt'
+    from('STRUCTURES.md')
+    exclude 'dev/housy/HousyTests*.class', 'data/housy/structure/*'
 }

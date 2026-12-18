@@ -61,10 +61,10 @@ final class Catalogue {
         var manager = server.getResourceManager();
         manager.listResources(
                         "structures",
-                        id -> id.getNamespace().equals("housy") && id.getPath().endsWith(".nbt"))
+                        id -> id.getNamespace().equals("housy") && Schematics.accepts(id.getPath()))
                 .forEach(
                         (id, res) -> {
-                            String key = id.getPath().substring(11, id.getPath().length() - 4);
+                            String key = id.getPath().substring(11, id.getPath().lastIndexOf('.'));
                             var png =
                                     manager.getResource(id.withPath("structures/" + key + ".png"));
                             read(server, key, res::open, png.isPresent() ? png.get()::open : null);
@@ -100,6 +100,19 @@ final class Catalogue {
         }
     }
 
+    static String credit(CompoundTag file) {
+        var root = file.contains("Schematic", 10) ? file.getCompound("Schematic") : file;
+        for (var source : List.of(root.getCompound("Metadata"), root, file)) {
+            for (String key : List.of("Author", "author")) {
+                String value = source.getString(key).strip();
+                if (!value.isEmpty()
+                        && !Set.of("unknown", "?", "anonymous", "none", "n/a")
+                                .contains(value.toLowerCase(Locale.ROOT))) return value;
+            }
+        }
+        return "";
+    }
+
     static House parse(MinecraftServer server, String key, Source data, Source image)
             throws IOException {
         try (var stream = new BufferedInputStream(data.open())) {
@@ -114,8 +127,11 @@ final class Catalogue {
                         default -> stream;
                     };
             CompoundTag root;
+            String author;
             try (var input = new DataInputStream(decoded)) {
-                root = Schematics.convert(NbtIo.read(input, budget));
+                var file = NbtIo.read(input, budget);
+                author = credit(file);
+                root = Schematics.convert(file);
             }
             if (!root.contains("blocks", 9)
                     || !root.contains("size", 9)
@@ -201,6 +217,16 @@ final class Catalogue {
                             .collect(Collectors.joining(" "));
             int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, blocks.size());
             if (price <= 0) throw new IOException("Invalid price");
+            if (o.has("author")) author = o.get("author").getAsString().strip();
+            if (author.length() <= 64
+                    && !author.isBlank()
+                    && author.indexOf('§') < 0
+                    && author.codePoints()
+                            .noneMatch(
+                                    c ->
+                                            Character.isISOControl(c)
+                                                    || Character.getType(c) == Character.FORMAT))
+                meta.putString("author", author);
             meta.putInt("replaced", substitutions);
             meta.putBoolean("fixed", o.has("price"));
             meta.putString("id", key);

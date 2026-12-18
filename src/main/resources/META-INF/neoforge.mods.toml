@@ -3,10 +3,10 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="housy"
-version="1.5.0"
+version="1.6.0"
 displayName="Housy"
 authors="Pumpkyy"
-credits="Interface adapted from Bento by Pumpkyy."
+credits="Interface adapted from Bento by Pumpkyy. See STRUCTURES.md for build credits."
 description="Browse and build homes with emeralds."
 [[dependencies.housy]]
 modId="minecraft"
