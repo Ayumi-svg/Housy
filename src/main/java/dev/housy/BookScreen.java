@@ -397,6 +397,22 @@ final class BookScreen extends Screen {
             }
     }
 
+    private static final int IMPORT_BUTTON_Y = 131;
+    private static final String FILE_LIMIT = (Imports.LIMIT >> 20) + " MiB";
+
+    private void importLimit(GuiGraphics g, int x, int y, String label, String value) {
+        String prefix = label + " • ";
+        int width = font.width(prefix) + font.width(value);
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(x, y, 0);
+        float scale = Math.min(1f, 252f / width);
+        pose.scale(scale, scale, 1);
+        text(g, font, prefix, -width / 2, 0, CREAM_HI);
+        text(g, font, value, font.width(prefix) - width / 2, 0, GOLD_HI);
+        pose.popPose();
+    }
+
     void choose() {
         try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
             var filter =
@@ -448,7 +464,7 @@ final class BookScreen extends Screen {
         try (var in = java.nio.file.Files.newInputStream(file)) {
             byte[] bytes = in.readNBytes(Imports.LIMIT + 1);
             if (bytes.length == 0 || bytes.length > Imports.LIMIT) {
-                status = "Select a nonempty file up to 8 MiB.";
+                status = "Select a nonempty file up to " + FILE_LIMIT + ".";
                 return;
             }
             sending = true;
@@ -617,32 +633,31 @@ final class BookScreen extends Screen {
                 g.renderItem(emeraldIcon, x - 1, y + 144);
                 text(g, font, "9 emeralds", x + 17, y + 149, TEAL);
             } else if (tab == 2) {
-                center(g, "Import a house", x, y + 41, TEXT);
-                center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 56, TEXT_SOFT);
-                center(
+                center(g, "Import a house", x, y + 21, TEXT);
+                center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 35, TEXT_SOFT);
+                round(g, x - 130, y + 50, 260, 35, TEAL);
+                importLimit(g, x, y + 56, "Maximum file size", FILE_LIMIT);
+                importLimit(
                         g,
-                        "8 MiB • "
-                                + (moderate ? "Shared" : Policy.MODES[rules[4]])
-                                + " • "
-                                + amount(rules[6])
-                                + " cells",
                         x,
-                        y + 69,
-                        TEAL);
-                well(g, x - 130, y + 84, 260, 19, CREAM_LO);
+                        y + 70,
+                        "Maximum structure volume",
+                        amount(rules[6]) + " block spaces");
+                center(g, "Width × height × length • Includes air", x, y + 91, TEAL);
+                well(g, x - 130, y + 106, 260, 19, CREAM_LO);
                 center(
                         g,
                         file == null
                                 ? "Drop a file here or click Choose file"
                                 : font.plainSubstrByWidth(file.getFileName().toString(), 250),
                         x,
-                        y + 90,
+                        y + 112,
                         TEXT);
-                button(g, x - 130, y + 109, 126, "Choose file", !sending, mx, my);
+                button(g, x - 130, y + IMPORT_BUTTON_Y, 126, "Choose file", !sending, mx, my);
                 button(
                         g,
                         x + 4,
-                        y + 109,
+                        y + IMPORT_BUTTON_Y,
                         126,
                         !moderate && rules[4] == 2 ? "Submit for review" : "Import structure",
                         file != null && !sending && (moderate || used < rules[5]),
@@ -652,15 +667,19 @@ final class BookScreen extends Screen {
                         g,
                         moderate
                                 ? "Shared with everyone"
-                                : "Your imports • " + used + " of " + rules[5],
+                                : Policy.MODES[rules[4]]
+                                        + " • Your imports • "
+                                        + used
+                                        + " of "
+                                        + rules[5],
                         x,
-                        y + 135,
+                        y + 158,
                         TEXT_SOFT);
                 center(
                         g,
                         font.plainSubstrByWidth(status, w - 28),
                         x,
-                        y + 149,
+                        y + 172,
                         status.startsWith("Submitted") ? TEAL : RED_LO);
             } else if (tab == 3) {
                 center(g, "Server prices", x, y + 43, TEXT);
@@ -1031,7 +1050,11 @@ final class BookScreen extends Screen {
                     if (dx >= 3 && dx < 100 && bank >= 9) request("blocks", "");
                 }
             }
-            if (tab == 2 && !sending && y >= 109 && y < 129 && Math.abs(x - w / 2) <= 130) {
+            if (tab == 2
+                    && !sending
+                    && y >= IMPORT_BUTTON_Y
+                    && y < IMPORT_BUTTON_Y + 20
+                    && Math.abs(x - w / 2) <= 130) {
                 if (x < w / 2 - 4) choose();
                 else if (x >= w / 2 + 4) upload();
             }

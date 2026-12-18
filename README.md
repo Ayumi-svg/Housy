@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.8.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.8.1.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Find a favorite
 
@@ -85,8 +85,8 @@ To supply a verified credit, set `"author"` on the structure's entry in `config/
 
 The world owner and level-4 operators see **Settings**. Everyone else starts with **Homes** and **Bank**. **Import** appears with upload permission. Granting upload access alone never grants **Admin** or **Settings**. Lower-level operators who receive price or rename access see only their authorized editing tools in **Admin**.
 
-1. Open **Settings → Access** and choose who can import, rename, set prices and run `/housy reload`. Defaults are level 4 for imports and editing and level 2 for reloading. Access includes higher levels. **Owner only** is available in integrated worlds. Dedicated servers use operator levels. **Disabled** stops all GUI imports.
-2. Under **Imports**, choose a mode for future player uploads, set the per-player limit (default 10, range 1–100) and set the volume limit (default 500,000 cells, applies to all GUI uploads). Volume includes air. Existing builds retain their visibility. Lowering the quota keeps existing builds.
+1. Open **Settings → Access** and choose who can import, rename, set prices and run `/housy reload`. Defaults are level 4 for imports and editing and level 2 for reloading. Open any permission selector to see examples of Minecraft operator powers. A plus sign includes higher levels. Changing a Housy permission leaves Minecraft operator ranks unchanged. **Owner only** is available in integrated worlds. Dedicated servers use operator levels. **Disabled** stops all GUI imports.
+2. Under **Imports**, choose a mode for future player uploads, set the per-player limit (default 10, range 1–100) and set the volume limit (default 500,000 block spaces, applies to all GUI uploads). Volume is width × height × length, including air. Existing builds retain their visibility. Lowering the quota keeps existing builds.
 3. Under **Building**, adjust free Creative placement, partial builds and distance (default 48 blocks). Hold Shift for single-unit adjustments.
 4. Click **Save changes** to apply the draft to the server and persist it in `housy-server.toml`. **Reset defaults** changes the draft until you save. Changing settings refreshes clients and cancels active placement previews.
 
@@ -121,7 +121,7 @@ Conversion of the three non-vanilla formats imports block geometry and states on
 
 ### From the server folder
 
-1. Export a supported schematic. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 cells.
+1. Export a supported schematic. Place it in `config/housy/structures/`, for example `grand_oak_mansion.nbt`. Use only trusted files. Block entity contents are placed, entities are ignored, and the first palette is used. Limit each axis to 256 and the bounding volume to 500,000 block spaces.
 2. Optionally put a PNG of the same name beside it (up to 800,000 bytes) for a static preview.
 3. Run `/housy reload` with reload permission (level 2 by default). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
 

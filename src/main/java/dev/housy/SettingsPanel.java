@@ -21,7 +21,7 @@ final class SettingsPanel {
         "Reload catalogue",
         "Player imports",
         "Builds per player",
-        "Max volume",
+        "Maximum volume",
         "Free in Creative",
         "Partial builds",
         "Placement range"
@@ -33,13 +33,23 @@ final class SettingsPanel {
         "Permission for /housy reload",
         "Applies to new player uploads only",
         "Counts private, shared and pending builds",
-        "Bounding volume in blocks per new upload",
+        "Block spaces • Width × height × length, including air",
         "Turn off to charge Creative players",
         "Let buyers accept missing blocks",
         "Maximum distance to the origin"
     };
     static final String[] LEVEL = {
         "Everyone", "Level 1+", "Level 2+", "Level 3+", "Level 4", "Owner only", "Disabled"
+    };
+    // Vanilla examples explain the required rank. Housy only changes access to this action.
+    static final String[] LEVEL_HINT = {
+        "No operator status required",
+        "Bypass spawn protection",
+        "Teleport or change game mode",
+        "Kick or ban players",
+        "Full control • Stop the server",
+        "Only the world host",
+        "Book imports turned off"
     };
     static final int[] STEP = {0, 0, 0, 0, 0, 1, 10000, 0, 0, 4};
     final ItemStack[] icons = {
@@ -93,15 +103,38 @@ final class SettingsPanel {
         int x = b.w / 2, y = 38 + Math.max(0, (b.h - 228) / 2);
         if (menu >= 0) {
             int[] opts = options(menu);
-            int sy = (b.h - opts.length * 23) / 2 + 20;
-            if (g != null) b.center(g, LABEL[menu] + "  ▾", x, sy - 15, TEAL);
+            boolean access = menu < 4;
+            int pitch = b.h < 246 ? 22 : 23;
+            int sy = (b.h - opts.length * pitch) / 2 + (access ? 15 : 20);
+            int left = access ? x - 134 : x - 74;
+            int width = access ? 79 : 148;
+            if (g != null) {
+                b.center(g, LABEL[menu], x, sy - 15, TEAL);
+                if (access)
+                    b.center(
+                            g,
+                            "+ includes higher levels • Ranks stay the same",
+                            x,
+                            sy + opts.length * pitch + 2,
+                            TEAL);
+            }
             for (int j = 0; j < opts.length; j++) {
-                int v = opts[j];
+                int v = opts[j], row = sy + j * pitch;
+                if (access && g != null) {
+                    round(g, x - 50, row, 184, 20, v == draft[menu] ? TEAL : CREAM_LO);
+                    Cozy.text(
+                            g,
+                            mc.font,
+                            LEVEL_HINT[v],
+                            x - 45,
+                            row + 6,
+                            v == draft[menu] ? CREAM_HI : TEXT);
+                }
                 if (control(
                         g,
-                        x - 74,
-                        sy + j * 23,
-                        148,
+                        left,
+                        row,
+                        width,
                         value(menu, v),
                         mx,
                         my,
@@ -125,7 +158,9 @@ final class SettingsPanel {
         String hint =
                 page == 1
                         ? "Admins share directly • Limits apply to players"
-                        : "Hover over a setting for help";
+                        : page == 0
+                                ? "Select a permission to see operator levels"
+                                : "Hover over a setting for help";
         int row = y + 27;
         for (int i : GROUP[page]) {
             if (my >= row && my < row + 22) hint = TIP[i];
