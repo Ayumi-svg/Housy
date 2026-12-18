@@ -21,6 +21,122 @@ final class BookScreen extends Screen {
     float angle = 32;
     long time;
 
+    private net.minecraft.client.gui.components.EditBox cost;
+    private String feedback = "";
+
+    int editorY() {
+        return (h - 176) / 2 + 40;
+    }
+
+    int middle() {
+        return (w + split) / 2;
+    }
+
+    void editSelected() {
+        if (houses.isEmpty()) return;
+        feedback = "";
+        cost.setValue(Integer.toString(house().getInt("price")));
+        cost.setFocused(false);
+    }
+
+    int entered() {
+        try {
+            return Integer.parseInt(cost.getValue());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    boolean validPrice() {
+        return entered() > 0 && entered() <= FixedPrices.MAX;
+    }
+
+    boolean changedPrice() {
+        return validPrice()
+                && (!house().getBoolean("fixed") || entered() != house().getInt("price"));
+    }
+
+    void savePrice(boolean reset) {
+        if (!admin || tab != 4 || houses.isEmpty()) return;
+        if (reset ? !house().getBoolean("fixed") : !changedPrice()) return;
+        var t = new CompoundTag();
+        t.putString("action", reset ? "automatic" : "fixed");
+        t.putString("id", house().getString("id"));
+        t.putInt("rev", revision);
+        if (!reset) t.putInt("price", entered());
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Housy.Request(t));
+    }
+
+    void priceResult(CompoundTag tag) {
+        if (tag.contains("error")) {
+            feedback = tag.getString("error");
+            return;
+        }
+        for (int i = 0; i < houses.size(); i++) {
+            if (houses.getCompound(i).getString("id").equals(tag.getString("selected"))) {
+                tab = 4;
+                scroll = Math.min(i, Math.max(0, houses.size() - rows));
+                select(i);
+                feedback =
+                        house().getBoolean("fixed")
+                                ? "Fixed price saved"
+                                : "Automatic price restored";
+                break;
+            }
+        }
+    }
+
+    void editor(GuiGraphics g, int mx, int my) {
+        int x = middle(), y = editorY(), space = w - split - 22;
+        var m = house();
+        center(g, font.plainSubstrByWidth(m.getString("name"), space), x, y, TEXT);
+        center(
+                g,
+                (m.getBoolean("fixed") ? "Fixed" : "Current") + "  •  " + amount(m.getInt("price")),
+                x,
+                y + 14,
+                TEAL);
+        center(g, "Automatic  •  " + amount(m.getInt("automatic")), x, y + 26, TEXT_SOFT);
+        center(g, "Price in emeralds", x, y + 41, TEXT);
+        well(g, x - 63, y + 53, 126, 18, TEAL);
+        gem(g, x - 56, y + 59);
+        cost.render(g, mx, my, 0);
+        button(g, x - 64, y + 76, 61, "Save", changedPrice(), mx, my);
+        button(g, x + 2, y + 76, 62, "Use auto", m.getBoolean("fixed"), mx, my);
+        String hint =
+                !validPrice()
+                        ? "Enter 1 to 2,000,000,000"
+                        : feedback.isEmpty() ? "Ignores server percentage" : feedback;
+        center(
+                g,
+                font.plainSubstrByWidth(hint, space),
+                x,
+                y + 104,
+                validPrice() ? TEXT_SOFT : RED_LO);
+    }
+
+    @Override
+    public boolean charTyped(char c, int mods) {
+        if (tab == 4 && admin && cost.isFocused()) return cost.charTyped(c, mods);
+        return super.charTyped(c, mods);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (tab == 4 && admin && cost.isFocused()) {
+            if (key == 256) {
+                cost.setFocused(false);
+                return true;
+            }
+            if (key == 257 || key == 335) {
+                savePrice(false);
+                return true;
+            }
+            if (cost.keyPressed(key, scan, mods)) return true;
+        }
+        return super.keyPressed(key, scan, mods);
+    }
+
     BookScreen() {
         super(Component.literal("Housy"));
     }
@@ -43,6 +159,19 @@ final class BookScreen extends Screen {
         fixedCount = 0;
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getBoolean("fixed")) fixedCount++;
+        cost =
+                new net.minecraft.client.gui.components.EditBox(
+                        font,
+                        middle() - 43,
+                        editorY() + 58,
+                        101,
+                        12,
+                        Component.literal("Price in emeralds"));
+        cost.setBordered(false);
+        cost.setTextColor(CREAM_HI);
+        cost.setMaxLength(10);
+        cost.setFilter(v -> v.matches("[0-9]*"));
+        cost.setResponder(v -> feedback = "");
         select(index);
     }
 
@@ -53,6 +182,10 @@ final class BookScreen extends Screen {
     void select(int i) {
         if (houses.isEmpty()) return;
         index = i;
+        if (tab == 4) {
+            editSelected();
+            return;
+        }
         zoom = 1;
         pitch = 28;
         manual = false;
@@ -225,8 +358,8 @@ final class BookScreen extends Screen {
         popIn(g, opened, w / 2, h / 2);
         wood(g, 0, 0, w, h);
         title(g, font, "Housy", 10, 12);
-        String[] labels = {"Homes", "Bank", "Import", "Prices"};
-        for (int i = 0; i < (admin ? 4 : 2); i++) {
+        String[] labels = {"Homes", "Bank", "Import", "Prices", "Fixed"};
+        for (int i = 0; i < (admin ? 5 : 2); i++) {
             int x = 49 + i * 51;
             boolean hot = mx >= x && mx < x + 49 && my >= 6 && my < 26;
             animate(g, x, 6, 49, 20, hot);
@@ -249,9 +382,11 @@ final class BookScreen extends Screen {
                             ? (bank / 1000000) + "M"
                             : bank >= 1000 ? (bank / 1000) + "k" : balance;
         int bx = w - font.width(balance) - 12;
-        gem(g, bx - 10, 13);
-        title(g, font, balance, bx, 12);
-        if (tab != 0 || houses.isEmpty()) {
+        if (!admin || bx >= 318) {
+            gem(g, bx - 10, 13);
+            title(g, font, balance, bx, 12);
+        }
+        if ((tab != 0 && tab != 4) || houses.isEmpty()) {
             card(g, 7, 31, w - 14, h - 40);
             int x = w / 2, y = (h - 176) / 2;
             if (tab == 1) {
@@ -358,7 +493,11 @@ final class BookScreen extends Screen {
                 text(
                         g,
                         font,
-                        amount(m.getInt("price")) + "  •  " + m.getString("tier"),
+                        amount(m.getInt("price"))
+                                + "  •  "
+                                + (tab == 4
+                                        ? (m.getBoolean("fixed") ? "Fixed" : "Auto")
+                                        : m.getString("tier")),
                         23,
                         y + 27,
                         active ? GOLD_HI : TEAL);
@@ -384,6 +523,11 @@ final class BookScreen extends Screen {
             }
             int mid = (w + split) / 2;
             card(g, split + 4, 30, w - split - 11, h - 39);
+            if (tab == 4) {
+                editor(g, mx, my);
+                pose.popPose();
+                return;
+            }
             well(g, split + 9, 36, w - split - 21, h - 94, 0xffc6dcd0);
             var model = models.get(house().getString("id"));
             if (model == null) center(g, "Loading…", mid, h / 2, TEAL);
@@ -495,9 +639,25 @@ final class BookScreen extends Screen {
         py = y;
         pressed = net.minecraft.Util.getMillis();
         if (y < 30) {
-            if (x >= 49 && x < 49 + (admin ? 4 : 2) * 51 && y >= 6 && y < 26)
+            if (x >= 49 && x < 49 + (admin ? 5 : 2) * 51 && y >= 6 && y < 26) {
                 tab = (int) (x - 49) / 51;
-        } else if (tab != 0) {
+                cost.setFocused(false);
+                if (tab == 4 || tab == 0) select(index);
+            }
+        } else if (tab == 4 && x >= split) {
+            if (!admin || houses.isEmpty()) return true;
+            double dx = x - middle(), dy = y - editorY();
+            boolean field = Math.abs(dx) < 63 && dy >= 53 && dy < 71;
+            cost.setFocused(field);
+            if (field) {
+                cost.moveCursorToEnd(false);
+                cost.setHighlightPos(0);
+            }
+            if (dy >= 76 && dy < 96) {
+                if (dx >= -64 && dx < -3) savePrice(false);
+                if (dx >= 2 && dx < 64) savePrice(true);
+            }
+        } else if (tab != 0 && tab != 4) {
             y -= (h - 176) / 2;
             if (tab == 3 && admin) {
                 double dx = x - w / 2;
@@ -535,7 +695,8 @@ final class BookScreen extends Screen {
                         scroll + rows < houses.size()
                                 ? Math.min(scroll + rows, houses.size() - rows)
                                 : 0;
-        } else if (x >= split + 10 && x < w - 13 && y >= h - 36 && y < h - 16 && canBuy())
+        } else if (tab == 4) return true;
+        else if (x >= split + 10 && x < w - 13 && y >= h - 36 && y < h - 16 && canBuy())
             start(house());
         else if (x >= split && y < h - 55) drag = true;
         return true;

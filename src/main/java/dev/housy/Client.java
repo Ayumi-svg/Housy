@@ -119,6 +119,9 @@ public class Client {
                 if (tag.getString("action").equals("open") && selected == null)
                     mc.setScreen(new BookScreen());
             }
+            case "priceResult" -> {
+                if (mc.screen instanceof BookScreen b && admin) b.priceResult(tag);
+            }
             case "result" -> {
                 if (mc.screen instanceof BookScreen b) b.result(tag);
             }

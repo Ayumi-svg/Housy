@@ -136,7 +136,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("3");
+        var reg = event.registrar("4");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -167,7 +167,12 @@ public class Housy {
         Catalogue.houses.values().stream()
                 .map(Catalogue.House::meta)
                 .sorted(Comparator.comparingInt(m -> m.getInt("price")))
-                .forEach(list::add);
+                .forEach(
+                        m -> {
+                            var copy = m.copy();
+                            copy.putInt("automatic", FixedPrices.automatic(m));
+                            list.add(copy);
+                        });
         tag.put("houses", list);
         tag.putInt("percent", PERCENT.get());
         send(p, tag);
@@ -221,6 +226,10 @@ public class Housy {
         if (last.getOrDefault(p, -1L) == tick) return;
         last.put(p, tick);
         switch (action) {
+            case "fixed", "automatic" -> {
+                FixedPrices.handle(p, tag);
+                return;
+            }
             case "prices" -> {
                 int value = tag.getInt("percent");
                 if (!Imports.allowed(p) || value < 25 || value > 200 || value == PERCENT.get())

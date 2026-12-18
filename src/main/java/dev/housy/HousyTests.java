@@ -336,4 +336,52 @@ public class HousyTests {
         h.assertTrue(Housy.PERCENT.get() == before, "Unprivileged pricing change");
         h.succeed();
     }
+
+    @GameTest(template = "test")
+    public static void fixedPrices(GameTestHelper h) throws Exception {
+        var file = Files.createTempFile("housy-price-", ".json");
+        try {
+            String key = "pine_lodge";
+            Files.writeString(
+                    file,
+                    "{\"pine_lodge\":{\"name\":\"Lodge\",\"yOffset\":2},\"other\":{\"price\":900}}");
+            var original =
+                    com.google.gson.JsonParser.parseString(Files.readString(file))
+                            .getAsJsonObject();
+            var updated = FixedPrices.save(file, original, key, 3456);
+            h.assertTrue(
+                    updated.getAsJsonObject(key).get("price").getAsInt() == 3456,
+                    "Fixed price missing");
+            try {
+                FixedPrices.save(file, original, key, 200);
+                h.fail("Overwrote a newer edit");
+            } catch (java.io.IOException expected) {
+            }
+            for (int n : new int[] {0, -1, Integer.MAX_VALUE}) {
+                try {
+                    FixedPrices.save(file, updated, key, n);
+                    h.fail("Invalid fixed price");
+                } catch (IllegalArgumentException expected) {
+                }
+            }
+            FixedPrices.save(file, updated, key, null);
+            h.assertTrue(
+                    com.google.gson.JsonParser.parseString(Files.readString(file)).equals(original),
+                    "Reset damaged other overrides");
+            var p = player(h);
+            p.getInventory().setItem(0, new ItemStack(Housy.BOOK.get()));
+            var request = Housy.message("fixed");
+            request.putString("id", key);
+            request.putInt("price", 12345);
+            int rev = Catalogue.revision;
+            Housy.handle(p, request);
+            h.assertTrue(
+                    Catalogue.revision == rev
+                            && !Catalogue.houses.get(key).meta().getBoolean("fixed"),
+                    "Non-admin edited price");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+        h.succeed();
+    }
 }
