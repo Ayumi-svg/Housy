@@ -17,7 +17,12 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 final class Catalogue {
-    record House(CompoundTag meta, StructureTemplate template, byte[] preview, byte[] png) {}
+    record House(
+            CompoundTag meta,
+            StructureTemplate template,
+            byte[] preview,
+            byte[] png,
+            int[] cells) {}
 
     static final Map<String, House> houses = new TreeMap<>();
     static final Path dir = FMLPaths.CONFIGDIR.get().resolve("housy");
@@ -236,7 +241,9 @@ final class Catalogue {
                     }
                 } catch (IOException ignored) {
                 }
-            return new House(meta, template, out.toByteArray(), png);
+            int[] cells = new int[blocks.size()];
+            for (int i = 0; i < cells.length; i++) cells[i] = points[i * 2];
+            return new House(meta, template, out.toByteArray(), png, cells);
         }
     }
 }

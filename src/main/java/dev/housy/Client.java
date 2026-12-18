@@ -75,7 +75,20 @@ public class Client {
     static BlockPos origin;
     static boolean mirrored;
 
+    static long sequence, waitingUntil;
+    static final BitSet conflicts = new BitSet();
+    static BlockPos checked;
+    static int checkedRotation;
+    static boolean checkedMirror;
+    static long nextScan;
+    static int scanCursor;
+    static final BitSet scanning = new BitSet();
+
     static void clear() {
+        waitingUntil = 0;
+        checked = null;
+        conflicts.clear();
+        if (mc.screen instanceof ObstructionScreen) mc.setScreen(null);
         Blueprint.release();
         selected = null;
         for (var m : models.values())
@@ -91,11 +104,17 @@ public class Client {
     }
 
     static void request(String action, String id) {
+        request(action, id, null);
+    }
+
+    static void request(String action, String id, UUID ticket) {
         var t = new CompoundTag();
         t.putString("action", action);
         t.putString("id", id);
         t.putInt("rev", revision);
         if (action.equals("build")) {
+            t.putLong("request", ++sequence);
+            if (ticket != null) t.putUUID("ticket", ticket);
             t.putLong("pos", origin.asLong());
             t.putInt("rotation", rotation);
             t.putBoolean("mirror", mirrored);
@@ -105,6 +124,20 @@ public class Client {
 
     static void receive(CompoundTag tag) {
         switch (tag.getString("action")) {
+            case "placement" -> {
+                if (selected == null
+                        || tag.getInt("rev") != revision
+                        || tag.getLong("request") != sequence) return;
+                waitingUntil = 0;
+                if (tag.hasUUID("ticket")) {
+                    if (mc.screen == null) mc.setScreen(new ObstructionScreen(tag));
+                } else {
+                    if (tag.getBoolean("built")) selected = null;
+                    mc.player.displayClientMessage(
+                            net.minecraft.network.chat.Component.literal(tag.getString("message")),
+                            true);
+                }
+            }
             case "list" -> {
                 clear();
                 revision = tag.getInt("rev");
@@ -191,6 +224,9 @@ public class Client {
     static void start(CompoundTag house) {
         mc.setScreen(null);
         selected = house;
+        waitingUntil = 0;
+        checked = null;
+        conflicts.clear();
         mirrored = false;
         var face = mc.player.getDirection();
         rotation =
@@ -209,8 +245,47 @@ public class Client {
     }
 
     static void confirm() {
-        request("build", selected.getString("id"));
-        selected = null;
+        submit(null);
+    }
+
+    static void submit(UUID ticket) {
+        if (selected == null || waitingUntil != 0 || mc.screen != null) return;
+        waitingUntil = net.minecraft.Util.getMillis() + 10000;
+        request("build", selected.getString("id"), ticket);
+    }
+
+    static void scanSite() {
+        if (selected == null || mc.level == null) return;
+        var model = models.get(selected.getString("id"));
+        if (model == null) return;
+        long now = mc.level.getGameTime();
+        if (!origin.equals(checked) || rotation != checkedRotation || mirrored != checkedMirror) {
+            checked = origin;
+            checkedRotation = rotation;
+            checkedMirror = mirrored;
+            scanCursor = 0;
+            nextScan = now;
+            conflicts.clear();
+        }
+        if (now < nextScan) return;
+        // Keep frame work bounded for very large imports. Publish only complete scans.
+        if (scanCursor == 0) scanning.clear();
+        var pos = new BlockPos.MutableBlockPos();
+        var blocks = model.blocks();
+        int end = Math.min(scanCursor + 32768, blocks.size());
+        for (; scanCursor < end; scanCursor++) {
+            var b = blocks.get(scanCursor);
+            Placement.locate(pos, origin, rotation, mirrored, b.x(), b.y(), b.z());
+            if (!mc.level.isOutsideBuildHeight(pos)
+                    && mc.level.hasChunkAt(pos)
+                    && Placement.occupied(mc.level, pos)) scanning.set(scanCursor);
+        }
+        if (scanCursor == blocks.size()) {
+            conflicts.clear();
+            conflicts.or(scanning);
+            scanCursor = 0;
+            nextScan = now + 5;
+        }
     }
 
     static final int[] held = new int[6];
@@ -219,13 +294,18 @@ public class Client {
     public static void tick(ClientTickEvent.Post event) {
         if (mc.player == null || !mc.player.isHolding(Housy.BOOK.get()) || !mc.player.isAlive())
             selected = null;
+        if (selected == null && mc.screen instanceof ObstructionScreen) mc.setScreen(null);
+        if (waitingUntil != 0 && net.minecraft.Util.getMillis() > waitingUntil) {
+            waitingUntil = 0;
+            selected = null;
+        }
         if (selected == null && !(mc.screen instanceof BookScreen)) Blueprint.release();
         for (int i = 0; i < keys.size(); i++) {
             var binding = keys.get(i);
             boolean click = binding.consumeClick();
             while (binding
                     .consumeClick()) {} // ignore OS auto-repeat, including repeated confirm/rotate
-            boolean ready = selected != null && mc.screen == null;
+            boolean ready = selected != null && mc.screen == null && waitingUntil == 0;
             if (i < 6) {
                 held[i] = ready && binding.isDown() ? held[i] + 1 : 0;
                 if (held[i] > 1) click = held[i] >= 8 && (held[i] - 8) % 3 == 0;
@@ -255,6 +335,7 @@ public class Client {
                 case 10 -> start(selected);
             }
         }
+        scanSite();
     }
 
     @SubscribeEvent
@@ -279,7 +360,7 @@ public class Client {
 
     @SubscribeEvent
     public static void hint(RenderGuiEvent.Post event) {
-        if (selected == null) return;
+        if (selected == null || mc.screen != null) return;
         var g = event.getGuiGraphics();
         int y = Math.max(5, (g.guiHeight() - 128) / 2);
         int right = g.guiWidth() - 93;
@@ -339,6 +420,18 @@ public class Client {
                 5,
                 Cozy.GOLD_HI);
         g.drawCenteredString(mc.font, info, g.guiWidth() / 2, 16, Cozy.CREAM_HI);
+        if (scanCursor > 0 && conflicts.isEmpty())
+            g.drawCenteredString(mc.font, "Checking site…", g.guiWidth() / 2, 29, Cozy.GOLD_HI);
+        if (!conflicts.isEmpty()) {
+            int n = conflicts.cardinality();
+            String warning =
+                    n
+                            + " blocked • "
+                            + (n == selected.getInt("count") ? "Move house" : "Partial build");
+            int cx = g.guiWidth() / 2, span = mc.font.width(warning) / 2 + 5;
+            Cozy.round(g, cx - span, 27, span * 2, 14, Cozy.RED_LO);
+            Cozy.center(g, mc.font, warning, cx, 30, Cozy.CREAM_HI);
+        }
     }
 
     @SubscribeEvent
@@ -360,6 +453,8 @@ public class Client {
                     .scale(mirrored ? -1 : 1, 1, 1)
                     .translate(-.5f, 0, -.5f);
             Blueprint.draw(view, event.getProjectionMatrix());
+            Blueprint.markBlocked(
+                    model.blocks(), conflicts, w, h, l, view, event.getProjectionMatrix());
         }
         var buffers = mc.renderBuffers().bufferSource();
         var lines = buffers.getBuffer(RenderType.lines());

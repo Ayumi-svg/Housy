@@ -16,7 +16,6 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -136,7 +135,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("5");
+        var reg = event.registrar("6");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -254,14 +253,24 @@ public class Housy {
             case "blocks", "emeralds" -> new Wallet(p).withdraw(action.equals("blocks"));
             case "build" -> {
                 if (house == null || !tag.contains("pos", 4)) return;
-                String result =
-                        build(
+                var result =
+                        Placement.attempt(
                                 p,
                                 house,
                                 BlockPos.of(tag.getLong("pos")),
                                 tag.getInt("rotation"),
-                                tag.getBoolean("mirror"));
-                p.displayClientMessage(Component.literal(result), true);
+                                tag.getBoolean("mirror"),
+                                tag.hasUUID("ticket") ? tag.getUUID("ticket") : null);
+                var reply = message("placement");
+                reply.putString("message", result.message());
+                reply.putBoolean("built", result.built());
+                reply.putLong("request", tag.getLong("request"));
+                if (result.token() != null) {
+                    reply.putUUID("ticket", result.token());
+                    reply.putInt("missing", result.missing());
+                    reply.putInt("cost", p.isCreative() ? 0 : house.meta().getInt("price"));
+                }
+                send(p, reply);
             }
             default -> {
                 return;
@@ -288,45 +297,6 @@ public class Housy {
 
     static String build(
             ServerPlayer p, Catalogue.House house, BlockPos origin, int rotation, boolean mirror) {
-        var level = p.serverLevel();
-        if (!p.mayBuild()
-                || rotation < 0
-                || rotation > 3
-                || !p.blockPosition().closerThan(origin, RANGE.get())) return "Outside build range";
-        var settings = settings(rotation, mirror);
-        var bounds = house.template().getBoundingBox(settings, origin);
-        if (bounds.minY() < level.getMinBuildHeight()
-                || bounds.maxY() >= level.getMaxBuildHeight()
-                || !level.getWorldBorder().isWithinBounds(AABB.of(bounds))
-                || !level.hasChunksAt(bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()))
-            return "Outside loaded build area";
-        if (!level.getEntitiesOfClass(
-                        net.minecraft.world.entity.LivingEntity.class,
-                        AABB.of(bounds),
-                        e -> !e.isSpectator())
-                .isEmpty()) return "Move players and mobs out of the build area";
-        for (var pos :
-                BlockPos.betweenClosed(
-                        bounds.minX(),
-                        bounds.minY(),
-                        bounds.minZ(),
-                        bounds.maxX(),
-                        bounds.maxY(),
-                        bounds.maxZ())) {
-            var state = level.getBlockState(pos);
-            if (!level.mayInteract(p, pos)
-                    || !state.canBeReplaced()
-                    || !state.getFluidState().isEmpty()
-                    || state.hasBlockEntity())
-                return "Blocked or protected at " + pos.toShortString();
-        }
-        int price = house.meta().getInt("price");
-        boolean free = p.isCreative();
-        if (!free && !new Wallet(p).pay(price)) return "Insufficient emeralds";
-        if (house.template().placeInWorld(level, origin, origin, settings, level.random, 2))
-            return "Built " + house.meta().getString("name");
-        if (free) return "Placement failed";
-        p.setData(BANK.get(), p.getData(BANK.get()) + price);
-        return "Placement failed. Refunded to bank.";
+        return Placement.attempt(p, house, origin, rotation, mirror, null).message();
     }
 }

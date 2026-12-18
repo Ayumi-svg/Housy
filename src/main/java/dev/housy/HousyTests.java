@@ -121,13 +121,13 @@ public class HousyTests {
         long before = p.getData(Housy.BANK.get());
         Housy.build(p, house, origin.above(60), 1, false);
         h.assertTrue(p.getData(Housy.BANK.get()) == before, "Charged for distant build");
-        h.getLevel().setBlockAndUpdate(origin, Blocks.STONE.defaultBlockState());
+        h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.STONE.defaultBlockState());
         Housy.build(p, house, origin, 1, false);
         h.assertTrue(
                 p.getData(Housy.BANK.get()) == before
-                        && h.getLevel().getBlockState(origin).is(Blocks.STONE),
+                        && h.getLevel().getBlockState(origin.offset(0, 0, 4)).is(Blocks.STONE),
                 "Overwrote occupied area");
-        h.getLevel().setBlockAndUpdate(origin, Blocks.AIR.defaultBlockState());
+        h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.AIR.defaultBlockState());
         String result = Housy.build(p, house, origin, 1, false);
         h.assertTrue(
                 h.getLevel().getBlockState(origin.offset(0, 0, 4)).is(Blocks.STONE_BRICK_STAIRS)
@@ -421,6 +421,77 @@ public class HousyTests {
         } finally {
             Files.deleteIfExists(file);
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void partialPlacement(GameTestHelper h) {
+        var p = player(h);
+        var level = h.getLevel();
+        var house = Catalogue.houses.get("pine_lodge");
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        long cost = house.meta().getInt("price");
+        p.setData(Housy.BANK.get(), 2 * cost);
+        var chest = origin.offset(-1, 0, 1);
+        var stone = origin.offset(-1, 0, 2);
+        var inside = origin.offset(-3, 1, 3);
+        level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+        var box =
+                (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                        level.getBlockEntity(chest);
+        box.setItem(0, new ItemStack(Items.DIAMOND, 7));
+        level.setBlockAndUpdate(inside, Blocks.GOLD_BLOCK.defaultBlockState());
+        var warning = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                warning.token() != null
+                        && warning.missing() == 1
+                        && p.getData(Housy.BANK.get()) == 2 * cost
+                        && level.isEmptyBlock(origin.offset(0, 0, 4)),
+                "Expected warning without charge or placement");
+        level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
+        var revised = Placement.attempt(p, house, origin, 1, false, warning.token());
+        h.assertTrue(
+                revised.token() != null
+                        && revised.missing() == 2
+                        && p.getData(Housy.BANK.get()) == 2 * cost,
+                "Stale confirmation accepted");
+        var result = Placement.attempt(p, house, origin, 1, false, revised.token());
+        h.assertTrue(
+                result.built() && result.missing() == 2 && p.getData(Housy.BANK.get()) == cost,
+                "Partial build payment");
+        h.assertTrue(
+                level.getBlockEntity(chest) == box
+                        && box.getItem(0).getCount() == 7
+                        && level.getBlockState(stone).is(Blocks.STONE)
+                        && level.getBlockState(inside).is(Blocks.GOLD_BLOCK)
+                        && level.getBlockState(origin.offset(0, 0, 4))
+                                .is(Blocks.STONE_BRICK_STAIRS),
+                "Existing blocks damaged or clear cells missing");
+        h.assertTrue(
+                !Placement.attempt(p, house, origin, 1, false, revised.token()).built(),
+                "Reused ticket");
+        var full = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                !full.built() && full.token() == null && p.getData(Housy.BANK.get()) == cost,
+                "Fully blocked structure charged");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void collisionTransform(GameTestHelper h) {
+        var mutable = new BlockPos.MutableBlockPos();
+        var origin = new BlockPos(17, 70, -30);
+        for (int i = 0; i < 4; i++)
+            for (boolean mirror : new boolean[] {true, false}) {
+                Placement.locate(mutable, origin, i, mirror, 3, 7, 9);
+                var expected =
+                        net.minecraft.world.level.levelgen.structure.templatesystem
+                                .StructureTemplate.calculateRelativePosition(
+                                Housy.settings(i, mirror), new BlockPos(3, 7, 9));
+                h.assertTrue(
+                        mutable.equals(origin.offset(expected)), "Collision transform mismatch");
+            }
         h.succeed();
     }
 }
