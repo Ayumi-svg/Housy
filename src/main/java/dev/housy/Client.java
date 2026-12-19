@@ -405,7 +405,7 @@ public class Client {
 
     @SubscribeEvent
     public static void hint(RenderGuiEvent.Post event) {
-        if (selected == null || mc.screen != null) return;
+        if (selected == null || mc.screen != null || mc.player == null) return;
         var g = event.getGuiGraphics();
         int y = Math.max(5, (g.guiHeight() - 128) / 2);
         int right = g.guiWidth() - 93;
@@ -450,14 +450,15 @@ public class Client {
                 right + 44,
                 y + 95,
                 Cozy.GOLD_HI);
+        var opposite = corner();
         String info =
                 origin.toShortString()
                         + "   "
-                        + (Math.abs(corner().getX()) + 1)
+                        + (Math.abs(opposite.getX()) + 1)
                         + "×"
                         + selected.getInt("h")
                         + "×"
-                        + (Math.abs(corner().getZ()) + 1);
+                        + (Math.abs(opposite.getZ()) + 1);
         g.drawCenteredString(
                 mc.font,
                 mc.font.plainSubstrByWidth(selected.getString("name"), g.guiWidth() - 20),
@@ -465,8 +466,26 @@ public class Client {
                 5,
                 Cozy.GOLD_HI);
         g.drawCenteredString(mc.font, info, g.guiWidth() / 2, 16, Cozy.CREAM_HI);
+        int limit = rules[9];
+        int distance =
+                Placement.distance(
+                        mc.player.position(),
+                        AABB.encapsulatingFullBlocks(origin, origin.offset(opposite)));
+        int statusY = 27;
+        if (distance * 4 >= limit * 3) {
+            boolean far = distance > limit;
+            String label =
+                    far
+                            ? Placement.rangeWarning(distance - limit)
+                            : "Distance " + distance + " • Limit " + limit;
+            int cx = g.guiWidth() / 2, span = mc.font.width(label) / 2 + 5;
+            Cozy.round(g, cx - span, statusY, span * 2, 14, far ? Cozy.RED_LO : Cozy.TEAL_LO);
+            Cozy.center(g, mc.font, label, cx, statusY + 3, far ? Cozy.CREAM_HI : Cozy.GOLD_HI);
+            statusY += 16;
+        }
         if (scanCursor > 0 && conflicts.isEmpty())
-            g.drawCenteredString(mc.font, "Checking site…", g.guiWidth() / 2, 29, Cozy.GOLD_HI);
+            g.drawCenteredString(
+                    mc.font, "Checking site…", g.guiWidth() / 2, statusY + 2, Cozy.GOLD_HI);
         if (!conflicts.isEmpty()) {
             int n = conflicts.cardinality();
             String warning =
@@ -476,8 +495,8 @@ public class Client {
                                     ? "Move house"
                                     : "Partial build");
             int cx = g.guiWidth() / 2, span = mc.font.width(warning) / 2 + 5;
-            Cozy.round(g, cx - span, 27, span * 2, 14, Cozy.RED_LO);
-            Cozy.center(g, mc.font, warning, cx, 30, Cozy.CREAM_HI);
+            Cozy.round(g, cx - span, statusY, span * 2, 14, Cozy.RED_LO);
+            Cozy.center(g, mc.font, warning, cx, statusY + 3, Cozy.CREAM_HI);
         }
     }
 

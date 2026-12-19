@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.*;
 
@@ -84,6 +85,15 @@ final class Placement {
                 }
             };
 
+    // Rounding up preserves the inclusive integer limit, even for diagonal approaches.
+    static int distance(Vec3 feet, AABB box) {
+        return (int) Math.ceil(Math.sqrt(box.distanceToSqr(feet)));
+    }
+
+    static String rangeWarning(int excess) {
+        return "Too far! Move " + excess + (excess == 1 ? " block" : " blocks") + " closer";
+    }
+
     static Result attempt(
             ServerPlayer p,
             Catalogue.House house,
@@ -109,15 +119,13 @@ final class Placement {
                         || free != prior.creative
                         || level.getGameTime() > prior.expires))
             return Result.reject("Preview expired. Check the site again.");
-        if (!p.isAlive()
-                || p.isSpectator()
-                || !p.mayBuild()
-                || rotation < 0
-                || rotation > 3
-                || !p.blockPosition().closerThan(origin, Housy.RANGE.get()))
-            return Result.reject("Outside build range");
+        if (!p.isAlive() || p.isSpectator() || !p.mayBuild())
+            return Result.reject("You cannot build in this state");
+        if (rotation < 0 || rotation > 3) return Result.reject("Invalid rotation");
         var settings = Housy.settings(rotation, mirror);
         var bounds = house.template().getBoundingBox(settings, origin);
+        int excess = distance(p.position(), AABB.of(bounds)) - Housy.RANGE.get();
+        if (excess > 0) return Result.reject(rangeWarning(excess));
         if (bounds.minY() < level.getMinBuildHeight()
                 || bounds.maxY() >= level.getMaxBuildHeight()
                 || !level.getWorldBorder().isWithinBounds(AABB.of(bounds))

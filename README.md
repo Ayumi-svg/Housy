@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.8.1.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.8.2.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 ## Find a favorite
 
@@ -50,7 +50,7 @@ Tap for one step or hold a movement key for repeat. The preview uses block-sized
 
 With partial builds enabled, when the house overlaps an obstacle, the server shows a warning with the number of skipped blocks and the cost. Choose **Reposition** or press Esc to keep adjusting without paying. Choose **Build anyway** to accept the incomplete house for the **full listed price** (free in Creative by default). Confirmation expires after 60 seconds at normal tick speed. The server checks the site again and warns again if a different set of blocks would be skipped.
 
-A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The origin must be within 48 blocks by default. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
+A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The server measures from your feet to the nearest point on the full preview box, including vertical distance. The default limit is 48 blocks, including in Creative. Near the limit the HUD shows distance rounded up to whole blocks. If you go too far, it shows how far to move toward the box. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
 
 ## Default catalogue
 

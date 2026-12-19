@@ -9,6 +9,8 @@ import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.*;
 import net.neoforged.neoforge.gametest.*;
 
@@ -161,6 +163,53 @@ public class HousyTests {
         h.assertTrue(p.getData(Housy.BANK.get()) == 5 && new Wallet(p).cash() == 0, "Deposit");
         new Wallet(p).withdraw(false);
         h.assertTrue(new Wallet(p).cash() == 5 && p.getData(Housy.BANK.get()) == 0, "Withdrawal");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void nearestEdge(GameTestHelper h) {
+        var hut = Catalogue.houses.get("snowman_hut").template();
+        var start = new BlockPos(-89, -60, -72);
+        for (int r = 0; r < 4; r++) {
+            for (boolean mirror : new boolean[] {false, true}) {
+                var bounds = AABB.of(hut.getBoundingBox(Housy.settings(r, mirror), start));
+                var end = new BlockPos.MutableBlockPos();
+                var size = hut.getSize();
+                Placement.locate(
+                        end, start, r, mirror, size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+                h.assertTrue(
+                        bounds.equals(AABB.encapsulatingFullBlocks(start, end)),
+                        "Preview mismatch");
+                var feet = Vec3.atCenterOf(end).add(0, 3, 0);
+                h.assertTrue(
+                        feet.distanceTo(Vec3.atCenterOf(start)) > 48
+                                && Placement.distance(feet, bounds) == 3,
+                        "Far corner rejected");
+                h.assertTrue(Placement.distance(bounds.getCenter(), bounds) == 0, "Inside box");
+                h.assertTrue(
+                        Placement.distance(
+                                        new Vec3(bounds.minX - 3, bounds.maxY + 4, bounds.minZ),
+                                        bounds)
+                                == 5,
+                        "Diagonal flight");
+            }
+        }
+        var p = player(h);
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        var box = AABB.of(house.template().getBoundingBox(Housy.settings(1, false), origin));
+        double x = box.minX - Housy.RANGE.get();
+        long price = house.meta().getInt("price");
+        p.setData(Housy.BANK.get(), price);
+        p.setPos(x - 0.01, box.minY, box.minZ);
+        var result = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                result.message().equals("Too far! Move 1 block closer")
+                        && p.getData(Housy.BANK.get()) == price,
+                "Out-of-range purchase");
+        p.setPos(x, box.minY, box.minZ);
+        result = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(result.built() && p.getData(Housy.BANK.get()) == 0, result.message());
         h.succeed();
     }
 

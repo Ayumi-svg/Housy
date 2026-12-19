@@ -36,7 +36,7 @@ final class SettingsPanel {
         "Block spaces • Width × height × length, including air",
         "Turn off to charge Creative players",
         "Let buyers accept missing blocks",
-        "Maximum distance to the origin"
+        "Distance to nearest preview edge"
     };
     static final String[] LEVEL = {
         "Everyone", "Level 1+", "Level 2+", "Level 3+", "Level 4", "Owner only", "Disabled"
