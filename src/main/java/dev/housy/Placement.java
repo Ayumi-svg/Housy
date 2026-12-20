@@ -137,11 +137,7 @@ final class Placement {
                 || !level.getWorldBorder().isWithinBounds(AABB.of(bounds)))
             return Result.reject("Move the preview inside the world border and height limits");
         if (!level.hasChunksAt(bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()))
-            return Result.reject(
-                    house.template() instanceof Landmark
-                            ? "Area not loaded • Fly above the center or increase server view"
-                                  + " distance"
-                            : "Area not loaded • Move closer and wait for chunks");
+            return Result.reject("Area not loaded • Move closer and wait for chunks");
         if (!level.getEntitiesOfClass(
                         net.minecraft.world.entity.LivingEntity.class,
                         AABB.of(bounds),

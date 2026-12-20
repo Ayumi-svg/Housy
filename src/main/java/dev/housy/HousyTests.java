@@ -86,13 +86,11 @@ public class HousyTests {
             "dark_oak_estate",
             "duo_lodge",
             "fantasy_starter_house",
-            "grand_medieval_estate",
             "greenhouse",
             "iron_farm",
             "ivy_overgrown_house",
             "ivy_starter_house",
             "japanese_house",
-            "japanese_tower",
             "large_medieval_house",
             "lighthouse",
             "lumber_mill",
@@ -107,7 +105,6 @@ public class HousyTests {
             "medieval_windmill_house",
             "mossy_two_story_shack",
             "rustic_survival_house",
-            "sakura_spawn",
             "shoe_shop",
             "simple_sugar_cane_farm",
             "small_cozy_cottage",
@@ -118,7 +115,6 @@ public class HousyTests {
             "storage_house",
             "survival_base",
             "survival_stronghold",
-            "titanhorn_god_tree",
             "ultimate_survival_base",
             "villager_farm",
             "windmill"
@@ -137,7 +133,6 @@ public class HousyTests {
                         java.util.Map.entry("ivy_overgrown_house", "ivysage15"),
                         java.util.Map.entry("ivy_starter_house", "ivysage15"),
                         java.util.Map.entry("japanese_house", "ItsBuddyKun"),
-                        java.util.Map.entry("japanese_tower", "Jxtgaming"),
                         java.util.Map.entry("large_medieval_house", "xMsBean"),
                         java.util.Map.entry("lumber_mill", "Cyrnaous"),
                         java.util.Map.entry("medieval_duo_base", "Tornikiaa"),
@@ -145,27 +140,25 @@ public class HousyTests {
                         java.util.Map.entry("medieval_survival_house", "Mont1_"),
                         java.util.Map.entry("medieval_town_hall", "HelmZemo"),
                         java.util.Map.entry("mossy_two_story_shack", "mossy_socks"),
-                        java.util.Map.entry("sakura_spawn", "abfielder"),
                         java.util.Map.entry("shoe_shop", "mossy_socks"),
                         java.util.Map.entry("simple_sugar_cane_farm", "Tempanadadepollo"),
                         java.util.Map.entry("storage_house", "TheLegendMozzy"),
                         java.util.Map.entry("survival_base", "olivereve"),
                         java.util.Map.entry("survival_stronghold", "piraka223"),
-                        java.util.Map.entry("titanhorn_god_tree", "abfielder"),
                         java.util.Map.entry("ultimate_survival_base", "HurtfulOffical"),
                         java.util.Map.entry("villager_farm", "OAVMC"),
                         java.util.Map.entry("windmill", "Cyrnaous"));
         int[] expectedCounts = {
-            1877, 12730, 1666, 1105, 4164, 5672, 5944, 3154, 26417, 2250, 1493, 1827, 651, 4188,
-            29655, 3654, 1641, 3132, 3237, 2191, 11266, 671, 4238, 6152, 3814, 14183, 1648, 1485,
-            9471, 1443131, 1203, 1834, 1890, 1464, 887, 1283, 15785, 722, 1374, 15501, 279678, 2992,
-            5744, 3415
+            1877, 12730, 1666, 1105, 4164, 5672, 5944, 3154, 2250, 1493, 1827, 651, 4188, 3654,
+            1641, 3132, 3237, 2191, 11266, 671, 4238, 6152, 3814, 14183, 1648, 1485, 9471, 1203,
+            1834, 1890, 1464, 887, 1283, 15785, 722, 1374, 15501, 2992, 5744, 3415
         };
         for (int i = 0; i < ids.length; i++) {
             String id = ids[i];
             var house = Catalogue.houses.get(id);
             h.assertTrue(house != null, "Missing " + id);
             var m = house.meta();
+            h.assertTrue(m.getInt("count") <= 20000, "Oversized bundled build " + id);
             h.assertTrue(m.getInt("replaced") == 0, "Missing blocks in " + id);
             int price = m.getInt("price");
             h.assertTrue(
@@ -208,8 +201,8 @@ public class HousyTests {
                             NbtAccounter.create(16L << 20));
             int[] points = data.getIntArray("points");
             h.assertTrue(points.length == 2 * house.cells().length, key + " preview size");
-            int rotation = house.template() instanceof Landmark ? 1 : 0;
-            boolean mirror = rotation == 1;
+            int rotation = tested.size() % 4;
+            boolean mirror = (tested.size() / 4) % 2 == 1;
             var bounds = house.template().getBoundingBox(Housy.settings(rotation, mirror), origin);
             for (int cx = bounds.minX() >> 4; cx <= bounds.maxX() >> 4; cx++)
                 for (int cz = bounds.minZ() >> 4; cz <= bounds.maxZ() >> 4; cz++)
@@ -238,7 +231,7 @@ public class HousyTests {
             tested.add(key);
         }
         h.assertTrue(errors.isEmpty(), errors.toString());
-        h.assertTrue(tested.size() == 44, "Expected 44 builds, got " + tested.size());
+        h.assertTrue(tested.size() == 40, "Expected 40 builds, got " + tested.size());
         h.succeed();
     }
 

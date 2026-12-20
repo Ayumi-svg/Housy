@@ -70,13 +70,6 @@ final class Catalogue {
                                     manager.getResource(id.withPath("structures/" + key + ".png"));
                             read(server, key, res::open, png.isPresent() ? png.get()::open : null);
                         });
-        for (String key : List.of("titanhorn_god_tree", "sakura_spawn")) {
-            try {
-                houses.put(key, Landmark.house(key));
-            } catch (IOException e) {
-                LogUtils.getLogger().error("Cannot load landmark {}", key, e);
-            }
-        }
         try (var paths = Files.walk(folder)) {
             paths.filter(p -> Files.isRegularFile(p) && Schematics.accepts(p.toString()))
                     .sorted()

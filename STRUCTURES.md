@@ -12,13 +12,11 @@ These are the names recorded by the schematic files. The exporter may be differe
 | Dark Oak Estate | — |
 | Duo Lodge | whyypu |
 | Fantasy Starter House | D0geking |
-| Grand Medieval Estate | — |
 | Greenhouse | Quint3r |
 | Iron Farm | notiicj |
 | Ivy’s Overgrown House | ivysage15 |
 | Ivy’s Starter House | ivysage15 |
 | Japanese House | ItsBuddyKun |
-| Japanese Tower | Jxtgaming |
 | Large Medieval House | xMsBean |
 | Lighthouse | — |
 | Lumber Mill | Cyrnaous |
@@ -33,7 +31,6 @@ These are the names recorded by the schematic files. The exporter may be differe
 | Medieval Windmill House | — |
 | Mossy Two Story Shack | mossy_socks |
 | Rustic Survival House | — |
-| Sakura Spawn | abfielder |
 | Shoe Shop | mossy_socks |
 | Simple Sugar Cane Farm | Tempanadadepollo |
 | Small Cozy Cottage | — |
@@ -44,13 +41,12 @@ These are the names recorded by the schematic files. The exporter may be differe
 | Storage House | TheLegendMozzy |
 | Survival Base | olivereve |
 | Survival Stronghold | piraka223 |
-| Titanhorn God Tree | abfielder |
 | Ultimate Survival Base | HurtfulOffical |
 | Villager Farm | OAVMC |
 | Windmill | Cyrnaous |
 
-The submitted Simple Medieval House matched all 3,654 block positions and materials in Large Medieval House. Its file supplied the missing credit. The filename for Ultimate Survival Base mentions Emik while the author field reads HurtfulOffical. Verify that attribution before publishing. The abfielder credits are file metadata and may identify an exporter.
+The submitted Simple Medieval House matched all 3,654 block positions and materials in Large Medieval House. Its file supplied the missing credit. The filename for Ultimate Survival Base mentions Emik while the author field reads HurtfulOffical. Verify that attribution before publishing.
 
-The new structures contain blocks only. Entities, container inventories and custom block entity data are not imported. Cinnabar uses red sandstone, shelves use slabs, copper chains and bars use iron equivalents and the golem statue uses oxidized copper. Sakura Spawn uses glass for barriers, deepslate for bedrock and solid concrete for loose light gray powder. Landmarks preserve full dimensions and are packaged as compact palette and coordinate data.
+The new structures contain blocks only. Entities, container inventories and custom block entity data are not imported. Cinnabar uses red sandstone, shelves use slabs, copper chains and bars use iron equivalents and the golem statue uses oxidized copper.
 
 The bundled copies use Minecraft 1.21.1 equivalents for unavailable materials. Examples include spruce for fir, birch for pale oak and poplar, quartz stairs for white stairs, slabs for shelves, and regular chains for iron chains. These choices preserve block positions but can change appearance and behavior. Dark Oak Estate was supplied as house.nbt. Its stored backpack and entities were removed. No third-party ownership or redistribution rights are implied by these credits.

@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.8.4.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.8.5.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 Catalogue sounds play locally and follow Minecraft’s Master Volume. Hovering plays a soft mango tap, clicking plays a peach click, and toggling a favorite plays a berry pop.
 
@@ -56,7 +56,7 @@ A fully blocked house cannot be purchased. Choose flat open ground, raise the ho
 
 ## Default catalogue
 
-The JAR includes 44 distinct structures. No extra files are required. The Homes preview shows the author when the file supplies one. [Build credits and compatibility notes](STRUCTURES.md) are also included in the JAR. Farms include the build only. Add villagers and other entities yourself and check redstone and plant growth after placement.
+The JAR includes 40 distinct structures. No extra files are required. The Homes preview shows the author when the file supplies one. [Build credits and compatibility notes](STRUCTURES.md) are also included in the JAR. Farms include the build only. Add villagers and other entities yourself and check redstone and plant growth after placement.
 
 To supply a verified credit, set `"author"` on the structure's entry in `config/housy/overrides.json`, for example `{"lighthouse": {"author": "Builder Name"}}`, then run `/housy reload`. An empty string hides the label. Removing this setting restores the embedded credit.
 
@@ -102,12 +102,6 @@ To supply a verified credit, set `"author"` on the structure's entry in `config/
 | Christmas House | Mansion | 64 × 64 × 48 | 12,730 | 147,000 |
 | Snowman Hut | Mansion | 55 × 44 × 49 | 15,785 | 159,000 |
 | Survival Stronghold | Mansion | 57 × 31 × 58 | 15,501 | 159,000 |
-| Grand Medieval Estate | Mansion | 73 × 51 × 66 | 26,417 | 344,000 |
-| Japanese Tower | Mansion | 45 × 126 × 43 | 29,655 | 348,000 |
-| Titanhorn God Tree | Mansion | 143 × 136 × 138 | 279,678 | 8,355,000 |
-| Sakura Spawn | Mansion | 279 × 112 × 296 | 1,443,131 | 76,093,000 |
-
-**Large landmarks** • Titanhorn God Tree and Sakura Spawn use a compact, bundled-only format. Player uploads retain their normal limits. Allow enough height and keep the entire box loaded. For Sakura Spawn, fly just above the center of the preview in Creative and use a server view distance of at least 12 chunks. A large placement can briefly stall the server. Test in a backup world first.
 
 ## Add houses
 
