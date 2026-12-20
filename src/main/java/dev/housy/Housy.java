@@ -4,12 +4,14 @@ import com.mojang.serialization.Codec;
 
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.*;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.*;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
@@ -34,6 +36,14 @@ import java.util.function.Supplier;
 
 @Mod("housy")
 public class Housy {
+    static final DeferredRegister<SoundEvent> SOUNDS =
+            DeferredRegister.create(Registries.SOUND_EVENT, "housy");
+    static final Supplier<SoundEvent> HOVER =
+            SOUNDS.register("ui.hover", SoundEvent::createVariableRangeEvent);
+    static final Supplier<SoundEvent> CLICK =
+            SOUNDS.register("ui.click", SoundEvent::createVariableRangeEvent);
+    static final Supplier<SoundEvent> FAVORITE =
+            SOUNDS.register("ui.favorite", SoundEvent::createVariableRangeEvent);
     static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("housy");
     static final Supplier<Item> BOOK =
             ITEMS.register(
@@ -114,6 +124,7 @@ public class Housy {
 
     public Housy(IEventBus bus, ModContainer container) {
         ITEMS.register(bus);
+        SOUNDS.register(bus);
         bus.addListener(
                 (net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e) -> {
                     if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(BOOK.get());

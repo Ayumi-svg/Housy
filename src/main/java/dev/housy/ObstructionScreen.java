@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import java.util.*;
 
 final class ObstructionScreen extends Screen {
+    final UiSounds sounds = new UiSounds();
     final UUID ticket;
     final String skipped, charge;
     final long opened = net.minecraft.Util.getMillis();
@@ -52,8 +53,10 @@ final class ObstructionScreen extends Screen {
         g.fill(x - 112, y + 79, x + 112, y + 80, CREAM_LO);
         center(g, font, "Tip • Move or raise the preview until", x, y + 86, TEXT_SOFT);
         center(g, font, "the red areas disappear.", x, y + 98, TEXT_SOFT);
+        sounds.begin();
         for (int i = 0; i < 2; i++) {
             int left = i == 0 ? x - 136 : x + 4;
+            sounds.control(left, y + 120, 132, 20, false);
             boolean hot = mx >= left && mx < left + 132 && my >= y + 120 && my < y + 140;
             boolean back = i == 0;
             panel(
@@ -73,6 +76,7 @@ final class ObstructionScreen extends Screen {
                     y + 126 - (hot ? 1 : 0),
                     back ? CREAM_HI : TEXT);
         }
+        sounds.hover(mx, my);
         g.pose().popPose();
     }
 
@@ -83,10 +87,12 @@ final class ObstructionScreen extends Screen {
         y -= height / 2 - 74;
         if (y < 120 || y >= 140) return false;
         if (x >= -136 && x < -4) {
+            sounds.click();
             onClose();
             return true;
         }
         if (x >= 4 && x < 136) {
+            sounds.click();
             onClose();
             Client.submit(ticket);
             return true;

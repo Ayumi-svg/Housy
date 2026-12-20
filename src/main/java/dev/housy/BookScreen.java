@@ -170,6 +170,7 @@ final class BookScreen extends Screen {
                 return true;
             }
             if (key == 257 || key == 335) {
+                if (changedEntry()) sounds.click();
                 saveEdit(false);
                 return true;
             }
@@ -502,9 +503,15 @@ final class BookScreen extends Screen {
     float zoom = 1, pitch = 28;
     long pressed = -1000;
     double px, py;
+    final UiSounds sounds = new UiSounds();
     final java.util.Map<Integer, Long> hoverStart = new java.util.HashMap<>();
 
     void animate(GuiGraphics g, int x, int y, int width, int height, boolean hot) {
+        sounds.control(x, y, width, height, false);
+        animatePose(g, x, y, width, height, hot);
+    }
+
+    private void animatePose(GuiGraphics g, int x, int y, int width, int height, boolean hot) {
         int id = x + y * 1024;
         long now = net.minecraft.Util.getMillis();
         float lift = 0;
@@ -528,7 +535,8 @@ final class BookScreen extends Screen {
     void button(
             GuiGraphics g, int x, int y, int size, String label, boolean enabled, int mx, int my) {
         boolean hot = mx >= x && mx < x + size && my >= y && my < y + 20;
-        animate(g, x, y, size, 20, hot && enabled);
+        if (enabled) sounds.control(x, y, size, 20, false);
+        animatePose(g, x, y, size, 20, hot && enabled);
         Cozy.panel(
                 g,
                 x,
@@ -544,6 +552,12 @@ final class BookScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
+        sounds.begin();
+        renderCatalogue(g, mx, my, partial);
+        sounds.hover(mx - left, my - top);
+    }
+
+    private void renderCatalogue(GuiGraphics g, int mx, int my, float partial) {
         super.render(g, mx, my, partial);
         String favoriteTip = null;
         mx -= left;
@@ -752,7 +766,8 @@ final class BookScreen extends Screen {
                     boolean saved = m.getBoolean("favorite");
                     boolean over = mx >= split - 24 && mx < split - 4 && my >= y && my < y + 18;
                     if (over) favoriteTip = saved ? "Remove from Favorites" : "Add to Favorites";
-                    animate(g, split - 23, y + 2, 17, 14, over);
+                    sounds.control(split - 24, y, 20, 18, true);
+                    animatePose(g, split - 23, y + 2, 17, 14, over);
                     round(g, split - 23, y + 2, 17, 14, over ? WOOD : saved ? TEAL_LO : TEXT_SOFT);
                     star(g, split - 18, y + 5, saved);
                     pose.popPose();
@@ -782,6 +797,8 @@ final class BookScreen extends Screen {
                 pose.popPose();
             }
             if (houses.size() > rows) {
+                int footer = listY + rows * 42;
+                sounds.control(6, footer, split - 6, h - 9 - footer, false);
                 boolean more = scroll + rows < houses.size();
                 int cy = (listY + rows * 42 + h - 9) / 2;
                 String hint = more ? "Scroll down for more" : "Back to top";
@@ -963,6 +980,7 @@ final class BookScreen extends Screen {
                 && x < w
                 && y >= 30
                 && y < h - 55) {
+            sounds.click();
             manual = false;
             zoom = 1;
             pitch = 28;
@@ -970,6 +988,7 @@ final class BookScreen extends Screen {
             return true;
         }
         if (button != 0 || x < 0 || x >= w || y < 0 || y >= h) return false;
+        sounds.click(x, y);
         px = x;
         py = y;
         pressed = net.minecraft.Util.getMillis();
