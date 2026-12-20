@@ -70,6 +70,13 @@ final class Catalogue {
                                     manager.getResource(id.withPath("structures/" + key + ".png"));
                             read(server, key, res::open, png.isPresent() ? png.get()::open : null);
                         });
+        for (String key : List.of("titanhorn_god_tree", "sakura_spawn")) {
+            try {
+                houses.put(key, Landmark.house(key));
+            } catch (IOException e) {
+                LogUtils.getLogger().error("Cannot load landmark {}", key, e);
+            }
+        }
         try (var paths = Files.walk(folder)) {
             paths.filter(p -> Files.isRegularFile(p) && Schematics.accepts(p.toString()))
                     .sorted()
@@ -265,45 +272,14 @@ final class Catalogue {
             if (blocks.isEmpty()) throw new IOException("No supported building blocks");
             var template = new StructureTemplate();
             template.load(server.registryAccess().lookupOrThrow(Registries.BLOCK), root);
-            var meta = new CompoundTag();
-            JsonObject o = overrides.has(key) ? overrides.getAsJsonObject(key) : new JsonObject();
-            String title =
-                    Arrays.stream(key.split("[_ /.-]+"))
-                            .filter(s -> !s.isBlank())
-                            .map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1))
-                            .collect(Collectors.joining(" "));
-            int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, blocks.size());
-            if (price <= 0) throw new IOException("Invalid price");
-            if (o.has("author")) author = o.get("author").getAsString().strip();
-            if (author.length() <= 64
-                    && !author.isBlank()
-                    && author.indexOf('§') < 0
-                    && author.codePoints()
-                            .noneMatch(
-                                    c ->
-                                            Character.isISOControl(c)
-                                                    || Character.getType(c) == Character.FORMAT))
-                meta.putString("author", author);
-            meta.putInt("replaced", substitutions);
-            meta.putBoolean("fixed", o.has("price"));
-            meta.putString("id", key);
-            meta.putString("defaultName", title);
-            meta.putBoolean("renamed", o.has("name"));
-            meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
-            meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
-            meta.putString("tier", tier(price));
-            meta.putInt("price", price);
-            meta.putInt("count", blocks.size());
-            meta.putInt("w", w);
-            meta.putInt("h", h);
-            meta.putInt("l", l);
+            var meta = metadata(key, author, w, h, l, blocks.size(), substitutions);
             var preview = new CompoundTag();
             preview.put("palette", palette);
             int[] points = new int[blocks.size() * 2];
             for (int i = 0; i < blocks.size(); i++) {
                 var b = blocks.getCompound(i);
                 var pos = b.getList("pos", 3);
-                points[i * 2] = pos.getInt(0) | (pos.getInt(1) << 8) | (pos.getInt(2) << 16);
+                points[i * 2] = pos.getInt(0) | (pos.getInt(1) << 9) | (pos.getInt(2) << 17);
                 points[i * 2 + 1] = b.getInt("state");
             }
             preview.putIntArray("points", points);
@@ -328,5 +304,46 @@ final class Catalogue {
             for (int i = 0; i < cells.length; i++) cells[i] = points[i * 2];
             return new House(meta, template, out.toByteArray(), png, cells);
         }
+    }
+
+    static CompoundTag metadata(
+            String key, String author, int w, int h, int l, int count, int substitutions)
+            throws IOException {
+        var meta = new CompoundTag();
+        JsonObject o = overrides.has(key) ? overrides.getAsJsonObject(key) : new JsonObject();
+        String title =
+                Arrays.stream(key.split("[_ /.-]+"))
+                        .filter(s -> !s.isBlank())
+                        .map(s -> Character.toUpperCase(s.charAt(0)) + s.substring(1))
+                        .collect(Collectors.joining(" "));
+        if (key.equals("ivy_overgrown_house")) title = "Ivy’s Overgrown House";
+        if (key.equals("ivy_starter_house")) title = "Ivy’s Starter House";
+        if (key.equals("medieval_town_hall")) title = "Medieval Town Hall & Watchtower";
+        int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, count);
+        if (price <= 0) throw new IOException("Invalid price");
+        if (o.has("author")) author = o.get("author").getAsString().strip();
+        if (author.length() <= 64
+                && !author.isBlank()
+                && author.indexOf('§') < 0
+                && author.codePoints()
+                        .noneMatch(
+                                c ->
+                                        Character.isISOControl(c)
+                                                || Character.getType(c) == Character.FORMAT))
+            meta.putString("author", author);
+        meta.putInt("replaced", substitutions);
+        meta.putBoolean("fixed", o.has("price"));
+        meta.putString("id", key);
+        meta.putString("defaultName", title);
+        meta.putBoolean("renamed", o.has("name"));
+        meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
+        meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
+        meta.putString("tier", tier(price));
+        meta.putInt("price", price);
+        meta.putInt("count", count);
+        meta.putInt("w", w);
+        meta.putInt("h", h);
+        meta.putInt("l", l);
+        return meta;
     }
 }

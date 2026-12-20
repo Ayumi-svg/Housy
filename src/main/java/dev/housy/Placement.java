@@ -59,6 +59,12 @@ final class Placement {
         out.setWithOffset(origin, dx, y, dz);
     }
 
+    // Preview protocol 9 packs local coordinates in X:9, Y:8, Z:9 bits.
+    static void locateCell(
+            BlockPos.MutableBlockPos pos, BlockPos origin, int rotation, boolean mirror, int v) {
+        locate(pos, origin, rotation, mirror, v & 511, (v >> 9) & 255, v >>> 17);
+    }
+
     static boolean occupied(LevelReader level, BlockPos pos) {
         var state = level.getBlockState(pos);
         return !state.isAir() || !state.getFluidState().isEmpty() || state.hasBlockEntity();
@@ -128,9 +134,14 @@ final class Placement {
         if (excess > 0) return Result.reject(rangeWarning(excess));
         if (bounds.minY() < level.getMinBuildHeight()
                 || bounds.maxY() >= level.getMaxBuildHeight()
-                || !level.getWorldBorder().isWithinBounds(AABB.of(bounds))
-                || !level.hasChunksAt(bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()))
-            return Result.reject("Outside loaded build area");
+                || !level.getWorldBorder().isWithinBounds(AABB.of(bounds)))
+            return Result.reject("Move the preview inside the world border and height limits");
+        if (!level.hasChunksAt(bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ()))
+            return Result.reject(
+                    house.template() instanceof Landmark
+                            ? "Area not loaded • Fly above the center or increase server view"
+                                  + " distance"
+                            : "Area not loaded • Move closer and wait for chunks");
         if (!level.getEntitiesOfClass(
                         net.minecraft.world.entity.LivingEntity.class,
                         AABB.of(bounds),
@@ -141,8 +152,7 @@ final class Placement {
         var blocked = new BitSet(cells.length);
         var pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < cells.length; i++) {
-            int v = cells[i];
-            locate(pos, origin, rotation, mirror, v & 255, (v >> 8) & 255, v >>> 16);
+            locateCell(pos, origin, rotation, mirror, cells[i]);
             if (!level.mayInteract(p, pos))
                 return Result.reject("Protected area at " + pos.toShortString());
             if (occupied(level, pos)) blocked.set(i);

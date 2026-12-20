@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.8.3.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.8.4.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 Catalogue sounds play locally and follow Minecraft’s Master Volume. Hovering plays a soft mango tap, clicking plays a peach click, and toggling a favorite plays a berry pop.
 
@@ -56,30 +56,58 @@ A fully blocked house cannot be purchased. Choose flat open ground, raise the ho
 
 ## Default catalogue
 
-The JAR includes 18 structures. No extra files are required. The Homes preview shows the author when the file supplies one. [Build credits and compatibility notes](STRUCTURES.md) are also included in the JAR. Farms include the build only. Add villagers and other entities yourself and check redstone and plant growth after placement.
+The JAR includes 44 distinct structures. No extra files are required. The Homes preview shows the author when the file supplies one. [Build credits and compatibility notes](STRUCTURES.md) are also included in the JAR. Farms include the build only. Add villagers and other entities yourself and check redstone and plant growth after placement.
 
 To supply a verified credit, set `"author"` on the structure's entry in `config/housy/overrides.json`, for example `{"lighthouse": {"author": "Builder Name"}}`, then run `/housy reload`. An empty string hides the label. Removing this setting restores the embedded credit.
 
 | Structure | Tier | W × H × L | Blocks | Default emeralds |
 | --- | --- | --- | ---: | ---: |
+| Ivy’s Starter House | Small | 15 × 11 × 12 | 651 | 1,850 |
 | Medieval House | Small | 17 × 12 × 11 | 671 | 1,950 |
+| Storage House | Small | 15 × 9 × 17 | 722 | 2,350 |
 | Small Snowy Mountain House | Medium | 13 × 12 × 13 | 887 | 2,600 |
 | Cozy Farmhouse | Medium | 18 × 15 × 21 | 1,105 | 4,400 |
 | Small Starter House | Medium | 18 × 11 × 20 | 1,283 | 4,800 |
+| Mossy Two Story Shack | Medium | 19 × 22 × 12 | 1,485 | 5,200 |
+| Shoe Shop | Medium | 23 × 23 × 19 | 1,203 | 5,300 |
+| Survival Base | Medium | 23 × 13 × 19 | 1,374 | 5,700 |
 | Lighthouse | Medium | 15 × 37 × 16 | 1,641 | 6,200 |
 | Small Farm House | Medium | 24 × 10 × 24 | 1,464 | 6,600 |
+| Cinnabar House | Medium | 17 × 24 × 21 | 1,666 | 6,800 |
 | Simple Sugar Cane Farm | Medium | 11 × 12 × 29 | 1,834 | 7,000 |
+| Ivy’s Overgrown House | Medium | 19 × 17 × 19 | 1,827 | 7,300 |
 | Medieval Windmill House | Medium | 24 × 14 × 22 | 1,648 | 7,400 |
+| Small Cozy Cottage | Medium | 18 × 12 × 20 | 1,890 | 7,400 |
+| Cherry Cottage | Medium | 23 × 26 × 20 | 1,877 | 8,500 |
+| Iron Farm | Medium | 27 × 32 × 26 | 1,493 | 8,800 |
+| Greenhouse | Medium | 17 × 16 × 24 | 2,250 | 9,500 |
+| Medieval Duo Base | Large | 30 × 26 × 30 | 2,191 | 13,500 |
+| Ultimate Survival Base | Large | 30 × 17 × 20 | 2,992 | 14,500 |
+| Fantasy Starter House | Large | 20 × 32 × 28 | 3,154 | 16,000 |
+| Medieval Cozy Cottage | Large | 26 × 25 × 24 | 3,237 | 16,500 |
+| Medieval Survival House | Large | 28 × 36 × 16 | 3,814 | 19,000 |
 | Large Medieval House | Large | 32 × 25 × 31 | 3,654 | 22,500 |
 | Lumber Mill | Large | 37 × 25 × 37 | 3,132 | 22,500 |
 | Medieval House With Tower | Large | 27 × 38 × 21 | 4,238 | 23,000 |
+| Japanese House | Large | 37 × 21 × 34 | 4,188 | 27,500 |
+| Cozy Mangrove House | Large | 39 × 26 × 35 | 4,164 | 29,500 |
 | Windmill | Large | 39 × 44 × 39 | 3,415 | 29,500 |
 | Dark Oak Estate | Large | 42 × 19 × 30 | 5,672 | 37,500 |
+| Duo Lodge | Large | 31 × 22 × 38 | 5,944 | 39,000 |
 | Medieval Manor | Mansion | 32 × 36 × 35 | 6,152 | 42,000 |
 | Villager Farm | Mansion | 31 × 41 × 48 | 5,744 | 45,000 |
 | Rustic Survival House | Mansion | 50 × 32 × 44 | 9,471 | 83,000 |
+| Medieval Fantasy Tavern | Mansion | 44 × 37 × 61 | 11,266 | 109,000 |
+| Medieval Town Hall & Watchtower | Mansion | 57 × 65 × 41 | 14,183 | 145,000 |
 | Christmas House | Mansion | 64 × 64 × 48 | 12,730 | 147,000 |
 | Snowman Hut | Mansion | 55 × 44 × 49 | 15,785 | 159,000 |
+| Survival Stronghold | Mansion | 57 × 31 × 58 | 15,501 | 159,000 |
+| Grand Medieval Estate | Mansion | 73 × 51 × 66 | 26,417 | 344,000 |
+| Japanese Tower | Mansion | 45 × 126 × 43 | 29,655 | 348,000 |
+| Titanhorn God Tree | Mansion | 143 × 136 × 138 | 279,678 | 8,355,000 |
+| Sakura Spawn | Mansion | 279 × 112 × 296 | 1,443,131 | 76,093,000 |
+
+**Large landmarks** • Titanhorn God Tree and Sakura Spawn use a compact, bundled-only format. Player uploads retain their normal limits. Allow enough height and keep the entire box loaded. For Sakura Spawn, fly just above the center of the preview in Creative and use a server view distance of at least 12 chunks. A large placement can briefly stall the server. Test in a backup world first.
 
 ## Add houses
 

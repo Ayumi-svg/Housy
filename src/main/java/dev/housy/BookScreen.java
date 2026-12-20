@@ -781,6 +781,7 @@ final class BookScreen extends Screen {
                                 + "  "
                                 + amount(m.getInt("count"))
                                 + " blocks";
+                if (font.width(dim) > split - 22) dim = dim.replace(" blocks", "");
                 text(g, font, dim, 14, y + 16, active ? CREAM : TEXT_SOFT);
                 gem(g, 14, y + 28);
                 text(

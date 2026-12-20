@@ -242,11 +242,23 @@ public class Client {
                     NbtUtils.readBlockState(
                             BuiltInRegistries.BLOCK.asLookup(), palette.getCompound(i));
         var points = data.getIntArray("points");
-        var blocks = new ArrayList<Voxel>();
-        for (int i = 0; i < points.length; i += 2) {
-            int pos = points[i];
-            blocks.add(new Voxel(pos & 255, (pos >> 8) & 255, pos >> 16, states[points[i + 1]]));
-        }
+        if ((points.length & 1) != 0) throw new IOException("Incomplete preview");
+        for (int i = 1; i < points.length; i += 2)
+            if (points[i] < 0 || points[i] >= states.length)
+                throw new IOException("Invalid preview palette index");
+        // Keep the packed preview in memory instead of a persistent object per voxel.
+        List<Voxel> blocks =
+                new java.util.AbstractList<>() {
+                    public int size() {
+                        return points.length / 2;
+                    }
+
+                    public Voxel get(int i) {
+                        int pos = points[i * 2];
+                        return new Voxel(
+                                pos & 511, (pos >> 9) & 255, pos >>> 17, states[points[i * 2 + 1]]);
+                    }
+                };
         return new Model(blocks, null, 0, 0);
     }
 
