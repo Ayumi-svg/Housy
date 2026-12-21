@@ -59,7 +59,7 @@ final class Placement {
         out.setWithOffset(origin, dx, y, dz);
     }
 
-    // Preview protocol 9 packs local coordinates in X:9, Y:8, Z:9 bits.
+    // Preview protocol 10 packs local coordinates in X:9, Y:8, Z:9 bits.
     static void locateCell(
             BlockPos.MutableBlockPos pos, BlockPos origin, int rotation, boolean mirror, int v) {
         locate(pos, origin, rotation, mirror, v & 511, (v >> 9) & 255, v >>> 17);
@@ -108,6 +108,7 @@ final class Placement {
             boolean mirror,
             UUID token) {
         var level = p.serverLevel();
+        if (!BuildReview.current(p).isEmpty()) return Result.reject("Review your last build first");
         var prior = offers.remove(p);
         var meta = house.meta();
         String id = meta.getString("id"), dimension = level.dimension().location().toString();
@@ -146,12 +147,18 @@ final class Placement {
 
         int[] cells = house.cells();
         var blocked = new BitSet(cells.length);
+        var cave = new BitSet();
+        var emptyVoid = new BitSet();
         var pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < cells.length; i++) {
             locateCell(pos, origin, rotation, mirror, cells[i]);
             if (!level.mayInteract(p, pos))
                 return Result.reject("Protected area at " + pos.toShortString());
             if (occupied(level, pos)) blocked.set(i);
+            else if (level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.CAVE_AIR))
+                cave.set(i);
+            else if (level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.VOID_AIR))
+                emptyVoid.set(i);
         }
         int count = blocked.cardinality();
         if (count > 0 && Policy.get(8) == 0)
@@ -189,7 +196,18 @@ final class Placement {
                         origin,
                         settings,
                         level.random,
-                        Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE))
+                        Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE)) {
+            BuildReview.record(
+                    p,
+                    meta,
+                    origin,
+                    rotation,
+                    mirror,
+                    free ? 0 : price,
+                    cells,
+                    blocked,
+                    cave,
+                    emptyVoid);
             return new Result(
                     true,
                     "Built "
@@ -197,6 +215,7 @@ final class Placement {
                             + (count == 0 ? "" : " • " + count + " skipped"),
                     count,
                     null);
+        }
         if (!free) p.setData(Housy.BANK.get(), p.getData(Housy.BANK.get()) + price);
         return Result.reject(free ? "Placement failed" : "Placement failed. Refunded to bank.");
     }

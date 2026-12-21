@@ -2,7 +2,7 @@
 
 By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.8.7.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.9.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 Catalogue sounds play locally and follow Minecraft’s Master Volume. Hovering plays a soft mango tap, clicking plays a peach click, and toggling a favorite plays a berry pop.
 
@@ -41,10 +41,11 @@ Choose **Position house**. Keep holding the catalogue. The side panels show your
 | Page Up / Page Down | Raise / lower by one block |
 | R / M | Rotate 90° / mirror around the footprint center |
 | Home | Recenter in front of you and reset orientation |
-| Enter / Shift + Use | Confirm and build |
+| V or right-click | Choose Blueprint or Detailed |
+| Enter / Shift + Use | Build and open the review |
 | Esc / X | Cancel without paying |
 
-Tap for one step or hold a movement key for repeat. The preview uses block-sized cells, so shapes like stairs appear simplified. The catalogue caches textured geometry for the selected model and uses the blueprint for models over 20,000 blocks. The placement preview reuses a GPU mesh, skips internal faces and groups cells for very large models.
+Tap for one step or hold a movement key for repeat. **Blueprint** is the default. It skips internal faces and groups cells for very large models. **Detailed** shows translucent block models and textures, with red highlights for obstructed positions. It caches geometry while moving, mirroring and rotating. Some special blocks may have simplified models. Builds over 20,000 blocks or models that cannot be rendered use Blueprint. Your selection is saved on this client in `housy-client.toml`.
 
  Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. The server spends bank funds first, then checks inventory and shulker boxes in slot order. Breaking a block returns change in emeralds. Any change that cannot fit is credited to the bank.
 
@@ -52,7 +53,17 @@ Tap for one step or hold a movement key for repeat. The preview uses block-sized
 
 With partial builds enabled, when the house overlaps an obstacle, the server shows a warning with the number of skipped blocks and the cost. Choose **Reposition** or press Esc to keep adjusting without paying. Choose **Build anyway** to accept the incomplete house for the **full listed price** (free in Creative by default). Confirmation expires after 60 seconds at normal tick speed. The server checks the site again and warns again if a different set of blocks would be skipped.
 
-A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The server measures from your feet to the nearest point on the full preview box, including vertical distance. The default limit is 48 blocks, including in Creative. Near the limit the HUD shows distance rounded up to whole blocks. If you go too far, it shows how far to move toward the box. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate and has no undo.
+A fully blocked house cannot be purchased. Choose flat open ground, raise the house with Page Up or move it with the arrows until the red areas disappear. Keep players and mobs outside the outline. The server measures from your feet to the nearest point on the full preview box, including vertical distance. The default limit is 48 blocks, including in Creative. Near the limit the HUD shows distance rounded up to whole blocks. If you go too far, it shows how far to move toward the box. Housy checks world bounds, loaded chunks and vanilla interaction protection. Check third-party claim compatibility before using on a public server. Building is immediate. Each player can have one build under review.
+
+## Inspect, undo and keep
+
+Use the same version of Housy on all clients and the server. Review applies to new builds placed in 1.9.0 or later.
+
+- **Inspect** or Esc lets you walk around. Use the catalogue again to reopen the review. Pending reviews have no timer and are saved with the player across reconnects and death.
+- **Undo & move** removes the blocks Housy placed and refunds the amount actually paid to the Catalogue Bank. Free builds give no emeralds. If the house is still listed, positioning resumes with its previous origin, rotation and mirror. Rebuilding uses the current price and permissions. Repeat as often as needed, or cancel positioning to keep the refund.
+- **Keep build → Confirm keep** permanently ends Housy undo for that placement. You can still use ordinary Minecraft building tools.
+
+Inspect before editing, storing items or operating a farm. Undo requires the player to be nearby in the same dimension, the area loaded, and players outside the outline. The server checks every recorded position and block entity before removing anything. If a block or inventory changed, restore it and retry, or keep the build. Changes such as opening doors are allowed. Pre-existing obstructions are excluded. Undo does not roll back surrounding world changes from fluids, redstone or other game mechanics.
 
 ## Default catalogue
 

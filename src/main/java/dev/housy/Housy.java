@@ -64,6 +64,14 @@ public class Housy {
                             });
     static final DeferredRegister<AttachmentType<?>> TYPES =
             DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, "housy");
+    static final Supplier<AttachmentType<CompoundTag>> REVIEW =
+            TYPES.register(
+                    "review",
+                    () ->
+                            AttachmentType.builder(() -> new CompoundTag())
+                                    .serialize(CompoundTag.CODEC)
+                                    .copyOnDeath()
+                                    .build());
     static final Supplier<AttachmentType<Long>> BANK =
             TYPES.register(
                     "bank",
@@ -94,6 +102,9 @@ public class Housy {
         return true;
     }
 
+    static final ModConfigSpec.Builder CLIENT_CONFIG = new ModConfigSpec.Builder();
+    static final ModConfigSpec.BooleanValue DETAILED =
+            CLIENT_CONFIG.define("detailedPreview", false);
     static final ModConfigSpec.Builder CONFIG = new ModConfigSpec.Builder();
     static final ModConfigSpec.DoubleValue BASE =
             CONFIG.defineInRange("basePrice", 500d, 1, 1000000);
@@ -131,6 +142,7 @@ public class Housy {
                 });
         TYPES.register(bus);
         Policy.init();
+        container.registerConfig(ModConfig.Type.CLIENT, CLIENT_CONFIG.build());
         container.registerConfig(ModConfig.Type.SERVER, CONFIG.build());
         bus.addListener(Housy::packets);
         var events = NeoForge.EVENT_BUS;
@@ -185,7 +197,7 @@ public class Housy {
     }
 
     static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("9");
+        var reg = event.registrar("10");
         reg.playToServer(
                 Request.ID,
                 StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
@@ -247,7 +259,10 @@ public class Housy {
 
     static void funds(ServerPlayer p, String action) {
         var tag = message(action);
-        if (action.equals("open")) Policy.describe(p, tag);
+        if (action.equals("open")) {
+            Policy.describe(p, tag);
+            tag.put("review", BuildReview.summary(p));
+        }
         tag.putLong("bank", p.getData(BANK.get()));
         tag.putLong("cash", new Wallet(p).cash());
         send(p, tag);
@@ -350,6 +365,16 @@ public class Housy {
             }
             case "deposit" -> new Wallet(p).deposit();
             case "blocks", "emeralds" -> new Wallet(p).withdraw(action.equals("blocks"));
+            case "undo", "keep" -> {
+                if (!tag.hasUUID("build")) return;
+                var before = BuildReview.summary(p);
+                var error = BuildReview.resolve(p, tag.getUUID("build"), action.equals("undo"));
+                var response = message("reviewResult");
+                response.put("review", before);
+                response.putBoolean("undo", action.equals("undo"));
+                if (error != null) response.putString("error", error);
+                send(p, response);
+            }
             case "build" -> {
                 if (house == null || !tag.contains("pos", 4)) return;
                 var result =
@@ -363,6 +388,7 @@ public class Housy {
                 var reply = message("placement");
                 reply.putString("message", result.message());
                 reply.putBoolean("built", result.built());
+                reply.put("review", BuildReview.summary(p));
                 reply.putLong("request", tag.getLong("request"));
                 if (result.token() != null) {
                     reply.putUUID("ticket", result.token());

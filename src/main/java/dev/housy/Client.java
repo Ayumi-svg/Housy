@@ -29,7 +29,7 @@ public class Client {
     static final Minecraft mc = Minecraft.getInstance();
     static final String[] names = {
         "west", "east", "north", "south", "up", "down", "rotate", "mirror", "build", "cancel",
-        "reset"
+        "reset", "style"
     };
     static final int[] defaults = {
         GLFW_KEY_LEFT,
@@ -42,7 +42,8 @@ public class Client {
         GLFW_KEY_M,
         GLFW_KEY_ENTER,
         GLFW_KEY_X,
-        GLFW_KEY_HOME
+        GLFW_KEY_HOME,
+        GLFW_KEY_V
     };
     static final List<KeyMapping> keys = new ArrayList<>();
 
@@ -87,7 +88,20 @@ public class Client {
 
     static CompoundTag selected;
     static BlockPos origin;
-    static boolean mirrored;
+    static boolean mirrored, detailed;
+    static final Miniature ghost = new Miniature();
+
+    static void releasePreview() {
+        Blueprint.release();
+        ghost.close();
+    }
+
+    static void style() {
+        if (selected != null && waitingUntil == 0 && mc.screen == null) {
+            new UiSounds().click();
+            mc.setScreen(new SiteScreen(null));
+        }
+    }
 
     static long sequence, waitingUntil;
     static final BitSet conflicts = new BitSet();
@@ -102,8 +116,9 @@ public class Client {
         waitingUntil = 0;
         checked = null;
         conflicts.clear();
-        if (mc.screen instanceof ObstructionScreen) mc.setScreen(null);
-        Blueprint.release();
+        if (mc.screen instanceof ObstructionScreen || mc.screen instanceof SiteScreen)
+            mc.setScreen(null);
+        releasePreview();
         selected = null;
         for (var m : models.values())
             if (m.image() != null) mc.getTextureManager().release(m.image());
@@ -126,6 +141,7 @@ public class Client {
         t.putString("action", action);
         t.putString("id", id);
         t.putInt("rev", revision);
+        if (ticket != null && !action.equals("build")) t.putUUID("build", ticket);
         if (action.equals("build")) {
             t.putLong("request", ++sequence);
             if (ticket != null) t.putUUID("ticket", ticket);
@@ -138,6 +154,39 @@ public class Client {
 
     static void receive(CompoundTag tag) {
         switch (tag.getString("action")) {
+            case "reviewResult" -> {
+                var review = tag.getCompound("review");
+                if (tag.contains("error")) {
+                    if (!review.isEmpty()) {
+                        var screen = new SiteScreen(review);
+                        screen.error = tag.getString("error");
+                        mc.setScreen(screen);
+                    }
+                    return;
+                }
+                boolean undo = tag.getBoolean("undo");
+                if (undo && mc.player.isHolding(Housy.BOOK.get())) {
+                    String id = review.getString("id");
+                    for (int j = 0; j < houses.size(); j++) {
+                        var m = houses.getCompound(j);
+                        if (!id.equals(m.getString("id"))) continue;
+                        start(m);
+                        origin = BlockPos.of(review.getLong("pos"));
+                        mirrored = review.getBoolean("mirror");
+                        rotation = review.getInt("rotation");
+                        if (!models.containsKey(id) && pending.add(id)) request("preview", id);
+                        break;
+                    }
+                }
+                mc.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal(
+                                undo
+                                        ? (review.getInt("cost") > 0
+                                                ? "Undone • Refunded to bank"
+                                                : "Build undone")
+                                        : "Build kept • Undo closed"),
+                        true);
+            }
             case "placement" -> {
                 if (selected == null
                         || tag.getInt("rev") != revision
@@ -146,7 +195,11 @@ public class Client {
                 if (tag.hasUUID("ticket")) {
                     if (mc.screen == null) mc.setScreen(new ObstructionScreen(tag));
                 } else {
-                    if (tag.getBoolean("built")) selected = null;
+                    if (!tag.getCompound("review").isEmpty()) {
+                        selected = null;
+                        if (mc.screen == null)
+                            mc.setScreen(new SiteScreen(tag.getCompound("review")));
+                    }
                     mc.player.displayClientMessage(
                             net.minecraft.network.chat.Component.literal(tag.getString("message")),
                             true);
@@ -195,7 +248,10 @@ public class Client {
                 bank = tag.getLong("bank");
                 cash = tag.getLong("cash");
                 if (tag.getString("action").equals("open") && selected == null)
-                    mc.setScreen(new BookScreen());
+                    mc.setScreen(
+                            tag.getCompound("review").isEmpty()
+                                    ? new BookScreen()
+                                    : new SiteScreen(tag.getCompound("review")));
             }
             case "priceResult" -> {
                 if (mc.screen instanceof BookScreen b && admin) b.priceResult(tag);
@@ -281,6 +337,7 @@ public class Client {
     static void start(CompoundTag house) {
         mc.setScreen(null);
         selected = house;
+        detailed = Housy.DETAILED.get();
         waitingUntil = 0;
         checked = null;
         conflicts.clear();
@@ -356,7 +413,10 @@ public class Client {
             waitingUntil = 0;
             selected = null;
         }
-        if (selected == null && !(mc.screen instanceof BookScreen)) Blueprint.release();
+        if (selected == null && mc.screen instanceof SiteScreen s && s.info == null)
+            mc.setScreen(null);
+        if (selected == null && !(mc.screen instanceof BookScreen)) releasePreview();
+        else if (!detailed && ghost.source != null) ghost.close();
         for (int i = 0; i < keys.size(); i++) {
             var binding = keys.get(i);
             boolean click = binding.consumeClick();
@@ -390,6 +450,7 @@ public class Client {
                 case 8 -> confirm();
                 case 9 -> selected = null;
                 case 10 -> start(selected);
+                case 11 -> style();
             }
         }
         scanSite();
@@ -408,6 +469,7 @@ public class Client {
         if (selected != null && event.isUseItem()) {
             event.setCanceled(true);
             if (mc.player.isShiftKeyDown()) confirm();
+            else style();
         }
     }
 
@@ -462,6 +524,18 @@ public class Client {
                 right + 44,
                 y + 95,
                 Cozy.GOLD_HI);
+        String mode =
+                detailed && selected.getInt("count") <= Miniature.LIMIT && !ghost.simple
+                        ? "Detailed"
+                        : "Blueprint";
+        Cozy.wood(g, right, y + 115, 89, 21);
+        Cozy.center(
+                g,
+                mc.font,
+                mc.font.plainSubstrByWidth(key(11) + " • " + mode, 80),
+                right + 44,
+                y + 122,
+                Cozy.CREAM_HI);
         var opposite = corner();
         String info =
                 origin.toShortString()
@@ -524,13 +598,19 @@ public class Client {
         int w = selected.getInt("w"), h = selected.getInt("h"), l = selected.getInt("l");
         var model = models.get(selected.getString("id"));
         if (model != null) {
-            Blueprint.prepare(model.blocks(), w, h, l);
+            boolean textured = detailed && model.blocks().size() <= Miniature.LIMIT;
+            if (textured) {
+                ghost.prepare(model);
+                textured = !ghost.simple;
+            }
+            if (!textured) Blueprint.prepare(model.blocks(), w, h, l);
             var view = new org.joml.Matrix4f(event.getModelViewMatrix()).mul(stack.last().pose());
             view.translate(.5f, 0, .5f)
                     .rotateY((float) (-rotation * Math.PI / 2))
                     .scale(mirrored ? -1 : 1, 1, 1)
                     .translate(-.5f, 0, -.5f);
-            Blueprint.draw(view, event.getProjectionMatrix());
+            if (textured) ghost.draw(view, event.getProjectionMatrix(), true);
+            else Blueprint.draw(view, event.getProjectionMatrix());
             Blueprint.markBlocked(
                     model.blocks(), conflicts, w, h, l, view, event.getProjectionMatrix());
         }

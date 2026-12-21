@@ -15,13 +15,14 @@ import java.util.*;
 final class Miniature implements AutoCloseable {
     final Map<RenderType, VertexBuffer> layers = new LinkedHashMap<>();
     Client.Model source;
+    static final int LIMIT = 20000;
     boolean simple;
 
     void prepare(Client.Model model) {
         if (source == model) return;
         close();
         source = model;
-        simple = model.blocks().size() > 20000;
+        simple = model.blocks().size() > LIMIT;
         if (simple) return;
         Map<RenderType, ByteBufferBuilder> memory = new HashMap<>();
         Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
@@ -76,15 +77,32 @@ final class Miniature implements AutoCloseable {
             Blueprint.draw(view, projection);
             return;
         }
+        draw(view, projection, false);
+    }
+
+    void draw(Matrix4f view, Matrix4f projection, boolean ghost) {
+        float[] previous = RenderSystem.getShaderColor().clone();
         layers.forEach(
                 (type, buffer) -> {
                     type.setupRenderState();
+                    if (ghost) {
+                        RenderSystem.enableBlend();
+                        RenderSystem.defaultBlendFunc();
+                        RenderSystem.disableCull();
+                        RenderSystem.setShaderColor(.82f, 1f, 1f, .69f);
+                    }
                     buffer.bind();
                     try {
                         buffer.drawWithShader(view, projection, RenderSystem.getShader());
                     } finally {
                         VertexBuffer.unbind();
                         type.clearRenderState();
+                        if (ghost) {
+                            RenderSystem.setShaderColor(
+                                    previous[0], previous[1], previous[2], previous[3]);
+                            RenderSystem.enableCull();
+                            RenderSystem.disableBlend();
+                        }
                     }
                 });
     }

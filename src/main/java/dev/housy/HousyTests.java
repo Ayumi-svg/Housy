@@ -222,16 +222,105 @@ public class HousyTests {
                 Placement.locateCell(pos, origin, rotation, mirror, v);
                 if (level.getBlockState(pos).isAir()) missing++;
             }
-            // Verify first. Removing supports can also break neighboring blocks.
+            String failure = BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true);
+            h.assertTrue(failure == null, key + " undo failed " + failure);
+            h.assertTrue(p.getData(Housy.BANK.get()) == 0, "Free build refund");
             for (int v : house.cells()) {
                 Placement.locateCell(pos, origin, rotation, mirror, v);
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
+                if (!level.getBlockState(pos).isAir())
+                    throw new AssertionError(key + " leftover " + pos);
             }
             if (missing > 0) errors.add(key + " missing " + missing);
+
             tested.add(key);
         }
         h.assertTrue(errors.isEmpty(), errors.toString());
         h.assertTrue(tested.size() == 40, "Expected 40 builds, got " + tested.size());
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void repeatReview(GameTestHelper h) {
+        var p = player(h);
+        var house = fixture(h);
+        var level = h.getLevel();
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        long price = house.meta().getInt("price");
+        p.setData(Housy.BANK.get(), price);
+        var stair = origin.offset(0, 0, 4);
+        for (int round = 0; round < 4; round++) {
+            var placed = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(placed.built(), placed.message());
+            var saved =
+                    CompoundTag.CODEC
+                            .encodeStart(NbtOps.INSTANCE, BuildReview.current(p))
+                            .getOrThrow();
+            p.setData(
+                    Housy.REVIEW.get(),
+                    CompoundTag.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow());
+            var id = BuildReview.summary(p).getUUID("build");
+            h.assertTrue(
+                    !Placement.attempt(p, house, origin, 1, false, null).built(), "Nested build");
+            h.assertTrue(BuildReview.resolve(player(h), id, true) != null, "Other player undo");
+            var prior = level.getBlockState(stair);
+            level.setBlock(stair, Blocks.DIAMOND_BLOCK.defaultBlockState(), 18);
+            h.assertTrue(
+                    BuildReview.resolve(p, id, true) != null
+                            && level.getBlockState(stair).is(Blocks.DIAMOND_BLOCK)
+                            && p.getData(Housy.BANK.get()) == 0,
+                    "Changed block removed");
+            level.setBlock(stair, prior, 18);
+            boolean undo = round < 3;
+            h.assertTrue(BuildReview.resolve(p, id, undo) == null, "Review failed");
+            h.assertTrue(BuildReview.resolve(p, id, true) != null, "Replayed undo");
+            h.assertTrue(
+                    p.getData(Housy.BANK.get()) == (undo ? price : 0)
+                            && level.isEmptyBlock(stair) == undo,
+                    "Incorrect refund or keep");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void reviewStorage(GameTestHelper h) throws Exception {
+        var p = player(h);
+        var level = h.getLevel();
+        var file = fixture(h).template().save(new CompoundTag());
+        var first = file.getList("blocks", 10).getCompound(0);
+        var loc = first.getList("pos", 3);
+        var palette = file.getList("palette", 10);
+        first.putInt("state", palette.size());
+        palette.add(NbtUtils.writeBlockState(Blocks.CHEST.defaultBlockState()));
+        var bytes = new java.io.ByteArrayOutputStream();
+        NbtIo.writeCompressed(file, bytes);
+        var house =
+                Catalogue.parse(
+                        level.getServer(),
+                        "review_storage",
+                        () -> new java.io.ByteArrayInputStream(bytes.toByteArray()),
+                        null);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        var chest = origin.offset(-loc.getInt(2), loc.getInt(1), loc.getInt(0));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        h.assertTrue(
+                Placement.attempt(p, house, origin, 1, false, null).built(), "Build chest fixture");
+        var id = BuildReview.summary(p).getUUID("build");
+        var box =
+                (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                        level.getBlockEntity(chest);
+        box.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        h.assertTrue(
+                BuildReview.resolve(p, id, true) != null && box.getItem(0).getCount() == 5,
+                "Inventory overwritten");
+        box.clearContent();
+        p.setPos(origin.getX() + 160, origin.getY(), origin.getZ());
+        h.assertTrue(BuildReview.resolve(p, id, true) != null, "Remote undo");
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        h.assertTrue(
+                BuildReview.resolve(p, id, true) == null && level.isEmptyBlock(chest),
+                "Chest undo failed");
         h.succeed();
     }
 
@@ -892,6 +981,16 @@ public class HousyTests {
         h.assertTrue(
                 !full.built() && full.token() == null && p.getData(Housy.BANK.get()) == cost,
                 "Fully blocked structure charged");
+        h.assertTrue(
+                BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
+                "Partial undo");
+        h.assertTrue(
+                level.getBlockEntity(chest) == box
+                        && box.getItem(0).getCount() == 7
+                        && level.getBlockState(stone).is(Blocks.STONE)
+                        && level.getBlockState(inside).is(Blocks.GOLD_BLOCK)
+                        && p.getData(Housy.BANK.get()) == 2 * cost,
+                "Partial undo damaged original blocks");
         h.succeed();
     }
 
