@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[4,)"
+loaderVersion="[47,)"
 license="All Rights Reserved"
 [[mods]]
 modId="housy"
@@ -10,9 +10,9 @@ credits="Interface adapted from Bento by Pumpkyy. See STRUCTURES.md for build cr
 description="Browse and build homes with emeralds."
 [[dependencies.housy]]
 modId="minecraft"
-type="required"
-versionRange="[1.21.1]"
+mandatory=true
+versionRange="[1.20.1]"
 [[dependencies.housy]]
-modId="neoforge"
-type="required"
-versionRange="[21.1.268,21.2)"
+modId="forge"
+mandatory=true
+versionRange="[47.4,48)"

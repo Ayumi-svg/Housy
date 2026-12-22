@@ -1,21 +1,21 @@
 plugins {
     id 'java'
-    id 'net.neoforged.moddev' version '2.0.150'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.150'
 }
 
 version = '1.9.0'
 group = 'dev.housy'
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-neoForge {
-    version = '21.1.268'
+legacyForge {
+    version = '1.20.1-47.4.10'
     mods {
         housy { sourceSet sourceSets.main }
     }
     runs {
         gameTestServer {
             type = 'gameTestServer'
-            systemProperty 'neoforge.enabledGameTestNamespaces', 'housy'
+            systemProperty 'forge.enabledGameTestNamespaces', 'housy'
         }
         client { client() }
         server { server() }
@@ -25,5 +25,6 @@ neoForge {
 tasks.named('jar') {
     from('LICENSE')
     from('STRUCTURES.md')
-    exclude 'dev/housy/HousyTests*.class', 'data/housy/structure/*'
+    exclude 'dev/housy/HousyTests*.class', 'data/housy/structures/test.nbt', 'data/housy/structure/fixture.nbt'
 }
+base { archivesName = 'housy-forge-1.20.1' }

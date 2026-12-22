@@ -7,8 +7,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.codec.*;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -18,33 +16,38 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.levelgen.structure.templatesystem.*;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.common.*;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
-import net.neoforged.neoforge.registries.*;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.common.*;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartedEvent;
+import net.minecraftforge.registries.*;
 
 import java.util.*;
 import java.util.function.Supplier;
 
 @Mod("housy")
 public class Housy {
+    static net.minecraft.world.phys.AABB bounds(BlockPos a,BlockPos b) {
+        return new net.minecraft.world.phys.AABB(a).minmax(new net.minecraft.world.phys.AABB(b));
+    }
+    static CompoundTag readPreview(java.io.InputStream in,net.minecraft.nbt.NbtAccounter budget) throws java.io.IOException {
+        try(var input=new java.io.DataInputStream(new java.util.zip.GZIPInputStream(in))){
+            return net.minecraft.nbt.NbtIo.read(input,budget);
+        }
+    }
     static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(Registries.SOUND_EVENT, "housy");
     static final Supplier<SoundEvent> HOVER =
-            SOUNDS.register("ui.hover", SoundEvent::createVariableRangeEvent);
+            SOUNDS.register("ui.hover", ()->SoundEvent.createVariableRangeEvent(new ResourceLocation("housy","ui.hover")));
     static final Supplier<SoundEvent> CLICK =
-            SOUNDS.register("ui.click", SoundEvent::createVariableRangeEvent);
+            SOUNDS.register("ui.click", ()->SoundEvent.createVariableRangeEvent(new ResourceLocation("housy","ui.click")));
     static final Supplier<SoundEvent> FAVORITE =
-            SOUNDS.register("ui.favorite", SoundEvent::createVariableRangeEvent);
-    static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("housy");
+            SOUNDS.register("ui.favorite", ()->SoundEvent.createVariableRangeEvent(new ResourceLocation("housy","ui.favorite")));
+    static final DeferredRegister<Item> ITEMS = DeferredRegister.create(Registries.ITEM, "housy");
     static final Supplier<Item> BOOK =
             ITEMS.register(
                     "house_catalogue",
@@ -62,90 +65,81 @@ public class Housy {
                                             player.getItemInHand(hand), level.isClientSide);
                                 }
                             });
-    static final DeferredRegister<AttachmentType<?>> TYPES =
-            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, "housy");
-    static final Supplier<AttachmentType<CompoundTag>> REVIEW =
-            TYPES.register(
-                    "review",
-                    () ->
-                            AttachmentType.builder(() -> new CompoundTag())
-                                    .serialize(CompoundTag.CODEC)
-                                    .copyOnDeath()
-                                    .build());
-    static final Supplier<AttachmentType<Long>> BANK =
-            TYPES.register(
-                    "bank",
-                    () ->
-                            AttachmentType.builder(() -> 0L)
-                                    .serialize(Codec.LONG)
-                                    .copyOnDeath()
-                                    .build());
-    static final Supplier<AttachmentType<Set<String>>> FAVORITES =
-            TYPES.register(
-                    "favorites",
-                    () ->
-                            AttachmentType.builder(() -> Set.<String>of())
-                                    .serialize(
-                                            Codec.STRING.listOf().xmap(Set::copyOf, List::copyOf))
-                                    .copyOnDeath()
-                                    .build());
+    // Forge copies PlayerPersisted on respawn. Keep our data under one mod key.
+    static CompoundTag store(Player player) {
+        CompoundTag root = player.getPersistentData();
+        String key = Player.PERSISTED_NBT_TAG;
+        if (!root.contains(key, 10)) root.put(key, new CompoundTag());
+        CompoundTag persisted = root.getCompound(key);
+        if (!persisted.contains("housy", 10)) persisted.put("housy",new CompoundTag());
+        return persisted.getCompound("housy");
+    }
+    static long bank(Player p) { return store(p).getLong("bank"); }
+    static void bank(Player p,long amount) { store(p).putLong("bank", amount); }
+    static CompoundTag review(ServerPlayer p) { return store(p).getCompound("review"); }
+    static void review(ServerPlayer p,CompoundTag tag) { store(p).put("review",tag); }
+    static Set<String> favorites(ServerPlayer p) {
+        Set<String> result = new HashSet<>();
+        store(p).getList("favorites",8).forEach(t -> result.add(t.getAsString()));
+        return Set.copyOf(result);
+    }
+    static void favorites(ServerPlayer p,Set<String> values) {
+        var list=new net.minecraft.nbt.ListTag();
+        values.forEach(id -> list.add(net.minecraft.nbt.StringTag.valueOf(id)));
+        store(p).put("favorites",list);
+    }
 
     static boolean favorite(ServerPlayer p, String id, boolean save) {
         if (!Catalogue.houses.containsKey(id) || !Imports.visible(p, id, false)) return false;
-        var current = p.getData(FAVORITES.get());
+        var current = Housy.favorites(p);
         if (current.contains(id) != save) {
             var next = new HashSet<>(current);
             if (save) next.add(id);
             else next.remove(id);
-            p.setData(FAVORITES.get(), Set.copyOf(next));
+            Housy.favorites(p, Set.copyOf(next));
         }
         return true;
     }
 
-    static final ModConfigSpec.Builder CLIENT_CONFIG = new ModConfigSpec.Builder();
-    static final ModConfigSpec.BooleanValue DETAILED =
+    static final ForgeConfigSpec.Builder CLIENT_CONFIG = new ForgeConfigSpec.Builder();
+    static final ForgeConfigSpec.BooleanValue DETAILED =
             CLIENT_CONFIG.define("detailedPreview", false);
-    static final ModConfigSpec.Builder CONFIG = new ModConfigSpec.Builder();
-    static final ModConfigSpec.DoubleValue BASE =
+    static final ForgeConfigSpec.Builder CONFIG = new ForgeConfigSpec.Builder();
+    static final ForgeConfigSpec.DoubleValue BASE =
             CONFIG.defineInRange("basePrice", 500d, 1, 1000000);
-    static final ModConfigSpec.DoubleValue FOOT =
+    static final ForgeConfigSpec.DoubleValue FOOT =
             CONFIG.defineInRange("footprintWeight", 1d, 0, 100);
-    static final ModConfigSpec.DoubleValue VOL =
+    static final ForgeConfigSpec.DoubleValue VOL =
             CONFIG.defineInRange("volumeWeight", 0.02d, 0, 100);
-    static final ModConfigSpec.DoubleValue POWER = CONFIG.defineInRange("exponent", 1.4d, 0.1, 4);
-    static final ModConfigSpec.IntValue PERCENT =
+    static final ForgeConfigSpec.DoubleValue POWER = CONFIG.defineInRange("exponent", 1.4d, 0.1, 4);
+    static final ForgeConfigSpec.IntValue PERCENT =
             CONFIG.defineInRange("pricePercent", 100, 25, 200);
-    static final ModConfigSpec.IntValue RANGE = CONFIG.defineInRange("placementRange", 48, 4, 128);
+    static final ForgeConfigSpec.IntValue RANGE = CONFIG.defineInRange("placementRange", 48, 4, 128);
 
-    record Request(CompoundTag tag) implements CustomPacketPayload {
-        static final Type<Request> ID = new Type<>(ResourceLocation.parse("housy:request"));
-
-        public Type<Request> type() {
-            return ID;
-        }
-    }
-
-    record Reply(CompoundTag tag) implements CustomPacketPayload {
-        static final Type<Reply> ID = new Type<>(ResourceLocation.parse("housy:reply"));
-
-        public Type<Reply> type() {
-            return ID;
-        }
-    }
-
-    public Housy(IEventBus bus, ModContainer container) {
+    record Request(CompoundTag tag) {}
+    record Reply(CompoundTag tag) {}
+    public Housy(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext container) {
+        IEventBus bus=container.getModEventBus();
         ITEMS.register(bus);
         SOUNDS.register(bus);
         bus.addListener(
-                (net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e) -> {
+                (net.minecraftforge.event.BuildCreativeModeTabContentsEvent e) -> {
                     if (e.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) e.accept(BOOK.get());
                 });
-        TYPES.register(bus);
+
+        bus.addListener((net.minecraftforge.fml.event.config.ModConfigEvent.Loading e) -> {
+            if (e.getConfig().getType() == ModConfig.Type.SERVER)
+                Policy.serverConfig = e.getConfig();
+        });
         Policy.init();
         container.registerConfig(ModConfig.Type.CLIENT, CLIENT_CONFIG.build());
         container.registerConfig(ModConfig.Type.SERVER, CONFIG.build());
-        bus.addListener(Housy::packets);
-        var events = NeoForge.EVENT_BUS;
+        packets();
+        var events = MinecraftForge.EVENT_BUS;
+        events.addListener((net.minecraftforge.event.TickEvent.ServerTickEvent e) -> {
+            if (e.phase == net.minecraftforge.event.TickEvent.Phase.END) Policy.tick();
+        });
+        events.addListener((net.minecraftforge.event.server.ServerStoppingEvent e) -> Policy.flush());
         events.addListener((ServerStartedEvent e) -> Catalogue.scan(e.getServer()));
         events.addListener(
                 (PlayerEvent.PlayerLoggedInEvent e) -> sync((ServerPlayer) e.getEntity()));
@@ -196,16 +190,17 @@ public class Housy {
                                                                         }))));
     }
 
-    static void packets(RegisterPayloadHandlersEvent event) {
-        var reg = event.registrar("10");
-        reg.playToServer(
-                Request.ID,
-                StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Request::tag, Request::new),
-                (msg, ctx) -> handle((ServerPlayer) ctx.player(), msg.tag()));
-        reg.playToClient(
-                Reply.ID,
-                StreamCodec.composite(ByteBufCodecs.COMPOUND_TAG, Reply::tag, Reply::new),
-                (msg, ctx) -> Client.receive(msg.tag()));
+    static final net.minecraftforge.network.simple.SimpleChannel CHANNEL =
+        net.minecraftforge.network.NetworkRegistry.newSimpleChannel(new ResourceLocation("housy","main"),()->"10","10"::equals,"10"::equals);
+    static void packets(){
+        CHANNEL.messageBuilder(Request.class,0,net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER)
+            .encoder((m,b)->b.writeNbt(m.tag))
+            .decoder(b->new Request(Objects.requireNonNull(b.readNbt())))
+            .consumerMainThread((m,c)->{var p=c.get().getSender(); if(p!=null)handle(p,m.tag);}).add();
+        CHANNEL.messageBuilder(Reply.class,1,net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT)
+            .encoder((m,b)->b.writeNbt(m.tag))
+            .decoder(b->new Reply(Objects.requireNonNull(b.readNbt())))
+            .consumerMainThread((m,c)->Client.receive(m.tag)).add();
     }
 
     static CompoundTag message(String action) {
@@ -216,7 +211,7 @@ public class Housy {
     }
 
     static void send(ServerPlayer p, CompoundTag t) {
-        PacketDistributor.sendToPlayer(p, new Reply(t));
+        CHANNEL.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(()->p), new Reply(t));
     }
 
     static final Map<ServerPlayer, Set<String>> sent = new WeakHashMap<>();
@@ -263,7 +258,7 @@ public class Housy {
             Policy.describe(p, tag);
             tag.put("review", BuildReview.summary(p));
         }
-        tag.putLong("bank", p.getData(BANK.get()));
+        tag.putLong("bank", Housy.bank(p));
         tag.putLong("cash", new Wallet(p).cash());
         send(p, tag);
     }
@@ -348,7 +343,7 @@ public class Housy {
                 if (!Policy.permits(p, 2) || value < 25 || value > 200 || value == PERCENT.get())
                     return;
                 PERCENT.set(value);
-                PERCENT.save();
+
                 for (var entry : Catalogue.houses.values()) {
                     var m = entry.meta();
                     if (m.getBoolean("fixed")) continue;

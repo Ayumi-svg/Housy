@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["GBG","ECE","GTG"],"key":{"G":{"item":"minecraft:gold_ingot"},"B":{"item":"minecraft:book"},"E":{"item":"minecraft:emerald_block"},"C":{"item":"minecraft:compass"},"T":{"item":"minecraft:cartography_table"}},"result":{"item":"housy:house_catalogue"}}

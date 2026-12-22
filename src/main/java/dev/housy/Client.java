@@ -15,11 +15,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.*;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
+import net.minecraftforge.client.event.*;
 
 import java.io.*;
 import java.util.*;
@@ -47,7 +46,7 @@ public class Client {
     };
     static final List<KeyMapping> keys = new ArrayList<>();
 
-    @EventBusSubscriber(modid = "housy", value = Dist.CLIENT)
+    @EventBusSubscriber(modid = "housy", bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static class Bindings {
         @SubscribeEvent
         public static void register(RegisterKeyMappingsEvent event) {
@@ -149,7 +148,7 @@ public class Client {
             t.putInt("rotation", rotation);
             t.putBoolean("mirror", mirrored);
         }
-        PacketDistributor.sendToServer(new Housy.Request(t));
+        Housy.CHANNEL.sendToServer(new Housy.Request(t));
     }
 
     static void receive(CompoundTag tag) {
@@ -290,7 +289,7 @@ public class Client {
             var texture = mc.getTextureManager().register("housy", new DynamicTexture(image));
             return new Model(List.of(), texture, image.getWidth(), image.getHeight());
         }
-        var data = NbtIo.readCompressed(in, NbtAccounter.create(16L << 20));
+        var data = Housy.readPreview(in, new NbtAccounter(16L << 20));
         var palette = data.getList("palette", 10);
         var states = new BlockState[palette.size()];
         for (int i = 0; i < states.length; i++)
@@ -405,7 +404,8 @@ public class Client {
     static final int[] held = new int[6];
 
     @SubscribeEvent
-    public static void tick(ClientTickEvent.Post event) {
+    public static void tick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+        if(event.phase!=net.minecraftforge.event.TickEvent.Phase.END)return;
         if (mc.player == null || !mc.player.isHolding(Housy.BOOK.get()) || !mc.player.isAlive())
             selected = null;
         if (selected == null && mc.screen instanceof ObstructionScreen) mc.setScreen(null);
@@ -556,7 +556,7 @@ public class Client {
         int distance =
                 Placement.distance(
                         mc.player.position(),
-                        AABB.encapsulatingFullBlocks(origin, origin.offset(opposite)));
+                        Housy.bounds(origin, origin.offset(opposite)));
         int statusY = 27;
         if (distance * 4 >= limit * 3) {
             boolean far = distance > limit;
@@ -604,7 +604,7 @@ public class Client {
                 textured = !ghost.simple;
             }
             if (!textured) Blueprint.prepare(model.blocks(), w, h, l);
-            var view = new org.joml.Matrix4f(event.getModelViewMatrix()).mul(stack.last().pose());
+            var view = new org.joml.Matrix4f(stack.last().pose());
             view.translate(.5f, 0, .5f)
                     .rotateY((float) (-rotation * Math.PI / 2))
                     .scale(mirrored ? -1 : 1, 1, 1)
@@ -619,7 +619,7 @@ public class Client {
         LevelRenderer.renderLineBox(
                 stack,
                 lines,
-                AABB.encapsulatingFullBlocks(BlockPos.ZERO, corner()),
+                Housy.bounds(BlockPos.ZERO, corner()),
                 0.2f,
                 1f,
                 0.76f,

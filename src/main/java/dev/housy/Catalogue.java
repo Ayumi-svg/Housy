@@ -9,7 +9,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import net.neoforged.fml.loading.FMLPaths;
+import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.*;
 import java.nio.file.*;
@@ -62,7 +62,7 @@ final class Catalogue {
         var manager = server.getResourceManager();
         manager.listResources(
                         "structures",
-                        id -> id.getNamespace().equals("housy") && Schematics.accepts(id.getPath()))
+                        id -> id.getNamespace().equals("housy") && !id.getPath().equals("structures/test.nbt") && Schematics.accepts(id.getPath()))
                 .forEach(
                         (id, res) -> {
                             String key = id.getPath().substring(11, id.getPath().lastIndexOf('.'));
@@ -132,7 +132,7 @@ final class Catalogue {
             stream.mark(2);
             int magic = stream.read();
             stream.reset();
-            var budget = NbtAccounter.create(64L << 20);
+            var budget = new NbtAccounter(64L << 20);
             InputStream decoded =
                     switch (magic) {
                         case 0x1f -> new java.util.zip.GZIPInputStream(stream);
@@ -183,7 +183,30 @@ final class Catalogue {
             var replaced = new BitSet();
             int substitutions = 0;
             for (int i = 0; i < palette.size(); i++) {
-                var id = ResourceLocation.parse(palette.getCompound(i).getString("Name"));
+                var id = new ResourceLocation(palette.getCompound(i).getString("Name"));
+                // Match the shapes of newer vanilla blocks on 1.20.1.
+                if (id.getNamespace().equals("minecraft")) {
+                    String legacy = switch (id.getPath()) {
+                        case "short_grass" -> "grass";
+                        case "chiseled_tuff_bricks" -> "chiseled_stone_bricks";
+                        case "polished_tuff" -> "polished_andesite";
+                        case "polished_tuff_slab" -> "polished_andesite_slab";
+                        case "polished_tuff_stairs" -> "polished_andesite_stairs";
+                        case "polished_tuff_wall", "tuff_wall" -> "andesite_wall";
+                        case "tuff_brick_stairs" -> "stone_brick_stairs";
+                        case "tuff_bricks" -> "stone_bricks";
+                        case "tuff_stairs" -> "andesite_stairs";
+                        case "waxed_copper_bulb" -> "shroomlight";
+                        case "waxed_exposed_copper_door" -> "jungle_door";
+                        case "waxed_exposed_copper_trapdoor" -> "jungle_trapdoor";
+                        default -> null;
+                    };
+                    if (legacy != null) {
+                        id = new ResourceLocation("minecraft", legacy);
+                        palette.getCompound(i).putString("Name", id.toString());
+                        if (legacy.equals("shroomlight")) palette.getCompound(i).remove("Properties");
+                    }
+                }
                 if (playerUpload) {
                     if (id.getPath().length() > 128
                             || id.getPath().contains("command_block")

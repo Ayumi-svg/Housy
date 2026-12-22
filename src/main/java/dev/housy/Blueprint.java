@@ -90,17 +90,16 @@ final class Blueprint {
                     (byte)
                             (block instanceof DoorBlock
                                     ? 4
-                                    : block instanceof TransparentBlock
+                                    : block instanceof GlassBlock
                                                     || block instanceof IronBarsBlock
                                                     || block instanceof StainedGlassBlock
                                             ? 3
                                             : b.state().canOcclude() ? 1 : 2);
             if (kind > grid[k]) grid[k] = kind;
         }
-        try (var memory = new ByteBufferBuilder(65536)) {
-            var out =
-                    new BufferBuilder(
-                            memory, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        {
+            var out=new BufferBuilder(65536);
+            out.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             for (int i = 0; i < grid.length; i++) {
                 if (grid[i] == 0) continue;
                 int x = (i % nx - 1) * step,
@@ -121,17 +120,17 @@ final class Blueprint {
                                                         : f < 2 ? 0xa32999be : 0xa333d7d1;
                                     };
                     for (int v : faces[f])
-                        out.addVertex(
+                        out.vertex(
                                         (v & 1) == 0 ? x : Math.min(x + step, w),
                                         (v & 2) == 0 ? y : Math.min(y + step, h),
                                         (v & 4) == 0 ? z : Math.min(z + step, l))
-                                .setColor(color);
+                                .color(color).endVertex();
                 }
             }
             var mesh = new VertexBuffer(VertexBuffer.Usage.STATIC);
             mesh.bind();
             try {
-                mesh.upload(out.buildOrThrow());
+                mesh.upload(out.end());
             } finally {
                 VertexBuffer.unbind();
             }

@@ -1,9 +1,7 @@
 package dev.housy;
 
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 
 import java.util.*;
@@ -16,7 +14,7 @@ final class Wallet {
 
     Wallet(Player p) {
         player = p;
-        balance = p.getData(Housy.BANK.get());
+        balance = Housy.bank(p);
         for (int i = 0; i < p.getInventory().getContainerSize(); i++)
             slots.add(p.getInventory().getItem(i).copy());
     }
@@ -36,14 +34,14 @@ final class Wallet {
             } else if (boxes
                     && s.getItem() instanceof BlockItem b
                     && b.getBlock() instanceof ShulkerBoxBlock) {
-                var contents = s.get(DataComponents.CONTAINER);
+                var contents = BlockItem.getBlockEntityData(s);
                 if (contents == null) continue;
                 var inside = net.minecraft.core.NonNullList.withSize(27, ItemStack.EMPTY);
-                contents.copyInto(inside);
+                net.minecraft.world.ContainerHelper.loadAllItems(contents,inside);
                 long before = need;
                 need = take(inside, need, false);
                 if (before != need)
-                    s.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(inside));
+                    net.minecraft.world.ContainerHelper.saveAllItems(contents,inside,true);
             }
         }
         return need;
@@ -86,7 +84,7 @@ final class Wallet {
         for (int i = 0; i < 36 && !stack.isEmpty(); i++) {
             ItemStack dest = slots.get(i);
             if (dest.isEmpty()) slots.set(i, stack.split(stack.getCount()));
-            else if (ItemStack.isSameItemSameComponents(dest, stack)) {
+            else if (ItemStack.isSameItemSameTags(dest, stack)) {
                 int moved =
                         Math.min(
                                 stack.getCount(),
@@ -99,7 +97,7 @@ final class Wallet {
     }
 
     void commit() {
-        player.setData(Housy.BANK.get(), balance);
+        Housy.bank(player, balance);
         var inv = player.getInventory();
         for (int i = 0; i < slots.size(); i++)
             if (!ItemStack.matches(inv.getItem(i), slots.get(i))) inv.setItem(i, slots.get(i));

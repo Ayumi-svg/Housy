@@ -14,7 +14,7 @@ import java.util.*;
 // Only the server owns the undo journal. Capture the actual placement, including partial builds.
 final class BuildReview {
     static CompoundTag current(ServerPlayer p) {
-        return p.getData(Housy.REVIEW.get());
+        return Housy.review(p);
     }
 
     static CompoundTag summary(ServerPlayer p) {
@@ -68,7 +68,7 @@ final class BuildReview {
                 if (be != null)
                     entities.put(
                             Integer.toString(cells[i]),
-                            be.saveWithFullMetadata(level.registryAccess()));
+                            be.saveWithFullMetadata());
             }
         }
         journal.put("summary", info);
@@ -76,7 +76,7 @@ final class BuildReview {
         journal.put("entities", entities);
         journal.putIntArray("cells", next == points.length ? points : Arrays.copyOf(points, next));
         for (String k : List.of("w", "h", "l")) journal.putInt(k, meta.getInt(k));
-        p.setData(Housy.REVIEW.get(), journal);
+        Housy.review(p, journal);
     }
 
     // A door can open, crops can grow and redstone can change during inspection.
@@ -100,7 +100,7 @@ final class BuildReview {
         var info = journal.getCompound("summary");
         if (!info.hasUUID("build") || !info.getUUID("build").equals(build)) return "Review expired";
         if (!undo) {
-            p.removeData(Housy.REVIEW.get());
+            Housy.store(p).remove("review");
             return null;
         }
         var level = p.serverLevel();
@@ -119,8 +119,8 @@ final class BuildReview {
                 journal.getInt("w") - 1,
                 journal.getInt("h") - 1,
                 journal.getInt("l") - 1);
-        var box = AABB.encapsulatingFullBlocks(origin, pos);
-        if (Placement.distance(p.position(), box) > Housy.RANGE.get())
+        var box = Housy.bounds(origin, pos);
+        if (Placement.distance(p.position(), box) > Policy.get(9))
             return "Move closer to the house";
         if (!level.getWorldBorder().isWithinBounds(box)
                 || !level.hasChunksAt(
@@ -132,7 +132,7 @@ final class BuildReview {
                         net.minecraft.world.entity.player.Player.class, box, e -> !e.isSpectator())
                 .isEmpty()) return "Move players outside the house";
         int cost = info.getInt("cost");
-        long bank = p.getData(Housy.BANK.get());
+        long bank = Housy.bank(p);
         if (cost < 0 || bank > Long.MAX_VALUE - cost) return "Make room in your bank";
         var palette = journal.getList("palette", 10);
         var states = new BlockState[palette.size()];
@@ -153,12 +153,12 @@ final class BuildReview {
             if (state.hasBlockEntity()) {
                 var be = level.getBlockEntity(pos);
                 if (be == null
-                        || !be.saveWithFullMetadata(level.registryAccess())
+                        || !be.saveWithFullMetadata()
                                 .equals(entities.get(Integer.toString(points[i]))))
                     return "Contents changed at " + pos.toShortString();
             }
         }
-        p.removeData(Housy.REVIEW.get());
+        Housy.store(p).remove("review");
         for (int i = points.length - 2; i >= 0; i -= 2) {
             Placement.locateCell(pos, origin, rot, mirror, points[i]);
             // This pass runs synchronously. Removing supports can change adjacent states
@@ -175,7 +175,7 @@ final class BuildReview {
                     air.defaultBlockState(),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
         }
-        if (cost > 0) p.setData(Housy.BANK.get(), bank + cost);
+        if (cost > 0) Housy.bank(p, bank + cost);
         return null;
     }
 }

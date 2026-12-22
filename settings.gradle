@@ -1,2 +1,8 @@
-pluginManagement { repositories { gradlePluginPortal(); maven { url='https://maven.neoforged.net/releases' } } }
-rootProject.name='housy'
+pluginManagement {
+    resolutionStrategy.eachPlugin { if (requested.id.id == "net.neoforged.moddev.legacyforge") useModule("net.neoforged:moddev-gradle:" + requested.version) }
+    repositories {
+        gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+}
+rootProject.name = 'housy'

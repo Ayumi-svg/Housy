@@ -6,7 +6,6 @@ import static dev.housy.Cozy.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.*;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 final class SettingsPanel {
     final BookScreen b;
@@ -201,7 +200,7 @@ final class SettingsPanel {
             t.putString("action", "settings");
             t.putInt("rev", revision);
             t.putIntArray("rules", draft);
-            PacketDistributor.sendToServer(new Housy.Request(t));
+            Housy.CHANNEL.sendToServer(new Housy.Request(t));
         }
     }
 

@@ -131,7 +131,7 @@ final class Placement {
         if (rotation < 0 || rotation > 3) return Result.reject("Invalid rotation");
         var settings = Housy.settings(rotation, mirror);
         var bounds = house.template().getBoundingBox(settings, origin);
-        int excess = distance(p.position(), AABB.of(bounds)) - Housy.RANGE.get();
+        int excess = distance(p.position(), AABB.of(bounds)) - Policy.get(9);
         if (excess > 0) return Result.reject(rangeWarning(excess));
         if (bounds.minY() < level.getMinBuildHeight()
                 || bounds.maxY() >= level.getMaxBuildHeight()
@@ -216,7 +216,7 @@ final class Placement {
                     count,
                     null);
         }
-        if (!free) p.setData(Housy.BANK.get(), p.getData(Housy.BANK.get()) + price);
+        if (!free) Housy.bank(p, Housy.bank(p) + price);
         return Result.reject(free ? "Placement failed" : "Placement failed. Refunded to bank.");
     }
 }

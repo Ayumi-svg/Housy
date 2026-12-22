@@ -97,7 +97,7 @@ final class Imports {
 
     static void describe(ServerPlayer p, CompoundTag copy) {
         String id = copy.getString("id");
-        if (p.getData(Housy.FAVORITES.get()).contains(id)) copy.putBoolean("favorite", true);
+        if (Housy.favorites(p).contains(id)) copy.putBoolean("favorite", true);
         Entry e = entries.get(id);
         if (e == null) return;
         copy.putBoolean("removable", allowed(p));
@@ -259,7 +259,7 @@ final class Imports {
                 else {
                     var clean = house.template().save(new CompoundTag());
                     if (m.contains("author")) clean.putString("author", m.getString("author"));
-                    NbtIo.writeCompressed(clean, temp);
+                    NbtIo.writeCompressed(clean, temp.toFile());
                 }
                 Files.move(temp, dest);
             } finally {

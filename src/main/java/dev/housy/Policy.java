@@ -2,7 +2,7 @@ package dev.housy;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.minecraftforge.common.ForgeConfigSpec;
 
 final class Policy {
     static final String[] KEYS = {
@@ -21,7 +21,9 @@ final class Policy {
     static final int[] MIN = {0, 1, 1, 0, 0, 1, 1, 0, 0, 4},
             MAX = {6, 5, 5, 5, 2, 100, 500000, 1, 1, 128};
     static final String[] MODES = {"Personal", "Shared", "Approval"};
-    static final ModConfigSpec.IntValue[] values = new ModConfigSpec.IntValue[KEYS.length];
+    static final ForgeConfigSpec.IntValue[] values = new ForgeConfigSpec.IntValue[KEYS.length];
+
+    static net.minecraftforge.fml.config.ModConfig serverConfig;
 
     static void init() {
         for (int i = 0; i < 9; i++)
@@ -53,8 +55,11 @@ final class Policy {
                 .toArray();
     }
 
+    private static int[] pending;
+    private static int ticks;
+
     static int get(int i) {
-        return values[i].get();
+        return pending == null ? values[i].get() : pending[i];
     }
 
     static boolean permits(ServerPlayer p, int i) {
@@ -76,9 +81,26 @@ final class Policy {
                     || data[i] > MAX[i]
                     || (data[i] == 5 && i < 4 && p.serverLevel().getServer().isDedicatedServer()))
                 return false;
-        for (int i = 0; i < data.length; i++) values[i].set(data[i]);
-        values[0].save();
+        // Apply immediately, coalesce rapid edits before Forge autosaves the TOML.
+        pending = data.clone();
+        ticks = 10;
         return true;
+    }
+
+    static void tick() {
+        if (pending != null && --ticks <= 0) flush();
+    }
+
+    static void flush() {
+        if (pending == null) return;
+        var rules = new java.util.HashMap<String, Object>();
+        for (int i = 0; i < pending.length; i++)
+            if (values[i].get() != pending[i]) rules.put(KEYS[i], pending[i]);
+        if (!rules.isEmpty()) {
+            serverConfig.getConfigData().valueMap().putAll(rules);
+            for (var value : values) value.clearCache();
+        }
+        pending = null;
     }
 
     static void describe(ServerPlayer p, CompoundTag t) {
@@ -89,6 +111,6 @@ final class Policy {
         t.putBoolean("prices", permits(p, 2));
         t.putBoolean("dedicated", p.serverLevel().getServer().isDedicatedServer());
         t.putInt("used", Imports.used(p));
-        t.putIntArray("rules", java.util.Arrays.stream(values).mapToInt(v -> v.get()).toArray());
+        t.putIntArray("rules", java.util.stream.IntStream.range(0, values.length).map(Policy::get).toArray());
     }
 }

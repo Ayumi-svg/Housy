@@ -24,16 +24,15 @@ final class Miniature implements AutoCloseable {
         source = model;
         simple = model.blocks().size() > LIMIT;
         if (simple) return;
-        Map<RenderType, ByteBufferBuilder> memory = new HashMap<>();
         Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
         MultiBufferSource target =
                 type ->
                         builders.computeIfAbsent(
                                 type,
                                 t -> {
-                                    var bytes = new ByteBufferBuilder(32768);
-                                    memory.put(t, bytes);
-                                    return new BufferBuilder(bytes, t.mode(), t.format());
+                                    var b = new BufferBuilder(32768);
+                                    b.begin(t.mode(), t.format());
+                                    return b;
                                 });
         try {
             var renderer = Client.mc.getBlockRenderer();
@@ -52,7 +51,7 @@ final class Miniature implements AutoCloseable {
             }
             builders.forEach(
                     (type, builder) -> {
-                        var data = builder.build();
+                        var data = builder.endOrDiscardIfEmpty();
                         if (data == null) return;
                         var buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
                         layers.put(type, buffer);
@@ -65,7 +64,6 @@ final class Miniature implements AutoCloseable {
             simple = true;
         } finally {
             VertexBuffer.unbind();
-            memory.values().forEach(ByteBufferBuilder::close);
         }
     }
 

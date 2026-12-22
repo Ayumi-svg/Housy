@@ -78,7 +78,7 @@ final class BookScreen extends Screen {
         t.putInt("rev", revision);
         if (!reset && naming) t.putString("name", editorField.getValue().strip());
         else if (!reset) t.putInt("price", entered());
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Housy.Request(t));
+        Housy.CHANNEL.sendToServer(new Housy.Request(t));
     }
 
     void priceResult(CompoundTag tag) {
@@ -257,7 +257,7 @@ final class BookScreen extends Screen {
         fillList();
         if (houses.isEmpty()) return;
         if (!house().getString("id").equals(previous)) select(index);
-        else scroll = Math.clamp(first, Math.max(0, index - rows + 1), index);
+        else scroll = net.minecraft.util.Mth.clamp(first, Math.max(0, index - rows + 1), index);
     }
 
     void fillList() {
@@ -283,7 +283,7 @@ final class BookScreen extends Screen {
         listY = tab == 0 ? 57 : 33;
         rows = Math.max(1, (h - listY - 9) / 42);
         if (houses.size() > rows) rows = Math.max(1, (h - listY - 27) / 42);
-        index = Math.clamp(index, 0, Math.max(0, houses.size() - 1));
+        index = net.minecraft.util.Mth.clamp(index, 0, Math.max(0, houses.size() - 1));
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getString("id").equals(restore)) {
                 index = i;
@@ -291,7 +291,7 @@ final class BookScreen extends Screen {
                 break;
             }
         restore = "";
-        scroll = Math.clamp(scroll, 0, Math.max(0, houses.size() - rows));
+        scroll = net.minecraft.util.Mth.clamp(scroll, 0, Math.max(0, houses.size() - rows));
     }
 
     BookScreen(BookScreen old) {
@@ -324,7 +324,7 @@ final class BookScreen extends Screen {
         split = w * 46 / 100;
         fillList();
 
-        scroll = Math.clamp(scroll, 0, Math.max(0, houses.size() - rows));
+        scroll = net.minecraft.util.Mth.clamp(scroll, 0, Math.max(0, houses.size() - rows));
         fixedCount = 0;
         for (int i = 0; i < houses.size(); i++)
             if (houses.getCompound(i).getBoolean("fixed")) fixedCount++;
@@ -442,7 +442,7 @@ final class BookScreen extends Screen {
     public void onFilesDrop(java.util.List<java.nio.file.Path> paths) {
         if (canImport && !sending && paths.size() == 1) {
             page(2);
-            file = paths.getFirst();
+            file = paths.get(0);
             status = "";
         }
     }
@@ -480,7 +480,7 @@ final class BookScreen extends Screen {
                 t.putInt("at", i);
                 t.putBoolean("last", end == bytes.length);
                 t.putByteArray("data", java.util.Arrays.copyOfRange(bytes, i, end));
-                net.neoforged.neoforge.network.PacketDistributor.sendToServer(new Housy.Request(t));
+                Housy.CHANNEL.sendToServer(new Housy.Request(t));
             }
         } catch (Exception e) {
             sending = false;
@@ -962,12 +962,12 @@ final class BookScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+    public boolean mouseScrolled(double x, double y, double dy) {
         if ((tab == 0 || managing()) && x > left + split && x < left + w) {
-            zoom = Math.clamp(zoom + (float) dy * .12f, .5f, 3f);
+            zoom = net.minecraft.util.Mth.clamp(zoom + (float) dy * .12f, .5f, 3f);
             return true;
         }
-        scroll = Math.clamp(scroll - (int) Math.signum(dy), 0, Math.max(0, houses.size() - rows));
+        scroll = net.minecraft.util.Mth.clamp(scroll - (int) Math.signum(dy), 0, Math.max(0, houses.size() - rows));
         return true;
     }
 
@@ -1037,7 +1037,7 @@ final class BookScreen extends Screen {
             boolean field = Math.abs(dx) < 63 && dy >= 63 && dy < 81;
             editorField.setFocused(field);
             if (field) {
-                editorField.moveCursorToEnd(false);
+                editorField.moveCursorToEnd();
                 editorField.setHighlightPos(0);
             }
             if (dy >= 85 && dy < 105) {
@@ -1049,7 +1049,7 @@ final class BookScreen extends Screen {
             if (tab == 3 && canPrice) {
                 double dx = x - w / 2;
                 if (y >= 77 && y < 97 && Math.abs(dx) >= 43 && Math.abs(dx) < 99)
-                    draft = Math.clamp(draft + (dx > 0 ? 5 : -5), 25, 200);
+                    draft = net.minecraft.util.Mth.clamp(draft + (dx > 0 ? 5 : -5), 25, 200);
                 if (y >= 125 && y < 145) {
                     if (dx >= -100 && dx < -14) draft = 100;
                     if (dx >= -8 && dx < 100 && draft != percent) {
@@ -1057,7 +1057,7 @@ final class BookScreen extends Screen {
                         t.putString("action", "prices");
                         t.putInt("percent", draft);
                         t.putInt("rev", revision);
-                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+                        Housy.CHANNEL.sendToServer(
                                 new Housy.Request(t));
                     }
                 }
@@ -1104,7 +1104,7 @@ final class BookScreen extends Screen {
         if (drag) {
             manual = true;
             angle += (float) dx;
-            pitch = Math.clamp(pitch + (float) dy, -75, 85);
+            pitch = net.minecraft.util.Mth.clamp(pitch + (float) dy, -75, 85);
         }
         return drag;
     }

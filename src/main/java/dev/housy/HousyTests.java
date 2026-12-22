@@ -3,16 +3,14 @@ package dev.housy;
 import com.mojang.authlib.GameProfile;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.*;
-import net.neoforged.neoforge.gametest.*;
+import net.minecraftforge.common.util.*;
+import net.minecraftforge.gametest.*;
 
 import java.nio.file.*;
 import java.util.UUID;
@@ -47,7 +45,7 @@ public class HousyTests {
                 b.put("pos", pos);
                 blocks.add(b);
             }
-            NbtIo.writeCompressed(root, file);
+            NbtIo.writeCompressed(root, file.toFile());
             Catalogue.scan(server);
             var key = file.getFileName().toString().replace(".nbt", "");
             var m = Catalogue.houses.get(key).meta();
@@ -196,9 +194,9 @@ public class HousyTests {
             String key = house.meta().getString("id");
             if (Imports.entries.containsKey(key)) continue;
             var data =
-                    NbtIo.readCompressed(
+                    Housy.readPreview(
                             new java.io.ByteArrayInputStream(house.preview()),
-                            NbtAccounter.create(16L << 20));
+                            new NbtAccounter(16L << 20));
             int[] points = data.getIntArray("points");
             h.assertTrue(points.length == 2 * house.cells().length, key + " preview size");
             int rotation = tested.size() % 4;
@@ -224,7 +222,7 @@ public class HousyTests {
             }
             String failure = BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true);
             h.assertTrue(failure == null, key + " undo failed " + failure);
-            h.assertTrue(p.getData(Housy.BANK.get()) == 0, "Free build refund");
+            h.assertTrue(Housy.bank(p) == 0, "Free build refund");
             for (int v : house.cells()) {
                 Placement.locateCell(pos, origin, rotation, mirror, v);
                 if (!level.getBlockState(pos).isAir())
@@ -247,7 +245,7 @@ public class HousyTests {
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
         long price = house.meta().getInt("price");
-        p.setData(Housy.BANK.get(), price);
+        Housy.bank(p, price);
         var stair = origin.offset(0, 0, 4);
         for (int round = 0; round < 4; round++) {
             var placed = Placement.attempt(p, house, origin, 1, false, null);
@@ -255,10 +253,8 @@ public class HousyTests {
             var saved =
                     CompoundTag.CODEC
                             .encodeStart(NbtOps.INSTANCE, BuildReview.current(p))
-                            .getOrThrow();
-            p.setData(
-                    Housy.REVIEW.get(),
-                    CompoundTag.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow());
+                            .getOrThrow(false, msg -> {});
+            Housy.review(p, CompoundTag.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow(false, msg -> {}));
             var id = BuildReview.summary(p).getUUID("build");
             h.assertTrue(
                     !Placement.attempt(p, house, origin, 1, false, null).built(), "Nested build");
@@ -268,14 +264,14 @@ public class HousyTests {
             h.assertTrue(
                     BuildReview.resolve(p, id, true) != null
                             && level.getBlockState(stair).is(Blocks.DIAMOND_BLOCK)
-                            && p.getData(Housy.BANK.get()) == 0,
+                            && Housy.bank(p) == 0,
                     "Changed block removed");
             level.setBlock(stair, prior, 18);
             boolean undo = round < 3;
             h.assertTrue(BuildReview.resolve(p, id, undo) == null, "Review failed");
             h.assertTrue(BuildReview.resolve(p, id, true) != null, "Replayed undo");
             h.assertTrue(
-                    p.getData(Housy.BANK.get()) == (undo ? price : 0)
+                    Housy.bank(p) == (undo ? price : 0)
                             && level.isEmptyBlock(stair) == undo,
                     "Incorrect refund or keep");
         }
@@ -327,28 +323,27 @@ public class HousyTests {
     @GameTest(template = "test")
     public static void payment(GameTestHelper h) {
         var p = player(h);
-        p.setData(Housy.BANK.get(), 10L);
+        Housy.bank(p, 10L);
         var box = new ItemStack(Items.SHULKER_BOX);
-        box.set(
-                DataComponents.CONTAINER,
-                ItemContainerContents.fromItems(
-                        java.util.List.of(new ItemStack(Items.EMERALD_BLOCK))));
+        var slots=net.minecraft.core.NonNullList.withSize(27,ItemStack.EMPTY);
+        slots.set(0,new ItemStack(Items.EMERALD_BLOCK));
+        net.minecraft.world.ContainerHelper.saveAllItems(box.getOrCreateTagElement("BlockEntityTag"),slots,true);
         p.getInventory().setItem(0, new ItemStack(Items.EMERALD, 2));
         p.getInventory().setItem(1, box);
         h.assertTrue(
                 !new Wallet(p).pay(22)
                         && new Wallet(p).cash() == 11
-                        && p.getData(Housy.BANK.get()) == 10,
+                        && Housy.bank(p) == 10,
                 "Failed payment changed funds");
         h.assertTrue(
                 new Wallet(p).pay(16)
-                        && p.getData(Housy.BANK.get()) == 0
+                        && Housy.bank(p) == 0
                         && new Wallet(p).cash() == 5,
                 "Wrong change");
         new Wallet(p).deposit();
-        h.assertTrue(p.getData(Housy.BANK.get()) == 5 && new Wallet(p).cash() == 0, "Deposit");
+        h.assertTrue(Housy.bank(p) == 5 && new Wallet(p).cash() == 0, "Deposit");
         new Wallet(p).withdraw(false);
-        h.assertTrue(new Wallet(p).cash() == 5 && p.getData(Housy.BANK.get()) == 0, "Withdrawal");
+        h.assertTrue(new Wallet(p).cash() == 5 && Housy.bank(p) == 0, "Withdrawal");
         h.succeed();
     }
 
@@ -364,7 +359,7 @@ public class HousyTests {
                 Placement.locate(
                         end, start, r, mirror, size.getX() - 1, size.getY() - 1, size.getZ() - 1);
                 h.assertTrue(
-                        bounds.equals(AABB.encapsulatingFullBlocks(start, end)),
+                        bounds.equals(Housy.bounds(start, end)),
                         "Preview mismatch");
                 var feet = Vec3.atCenterOf(end).add(0, 3, 0);
                 h.assertTrue(
@@ -384,18 +379,18 @@ public class HousyTests {
         var house = fixture(h);
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         var box = AABB.of(house.template().getBoundingBox(Housy.settings(1, false), origin));
-        double x = box.minX - Housy.RANGE.get();
+        double x = box.minX - Policy.get(9);
         long price = house.meta().getInt("price");
-        p.setData(Housy.BANK.get(), price);
+        Housy.bank(p, price);
         p.setPos(x - 0.01, box.minY, box.minZ);
         var result = Placement.attempt(p, house, origin, 1, false, null);
         h.assertTrue(
                 result.message().equals("Too far! Move 1 block closer")
-                        && p.getData(Housy.BANK.get()) == price,
+                        && Housy.bank(p) == price,
                 "Out-of-range purchase");
         p.setPos(x, box.minY, box.minZ);
         result = Placement.attempt(p, house, origin, 1, false, null);
-        h.assertTrue(result.built() && p.getData(Housy.BANK.get()) == 0, result.message());
+        h.assertTrue(result.built() && Housy.bank(p) == 0, result.message());
         h.succeed();
     }
 
@@ -405,21 +400,21 @@ public class HousyTests {
         var house = fixture(h);
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
-        p.setData(Housy.BANK.get(), (long) house.meta().getInt("price"));
-        long before = p.getData(Housy.BANK.get());
+        Housy.bank(p, (long) house.meta().getInt("price"));
+        long before = Housy.bank(p);
         Housy.build(p, house, origin.above(60), 1, false);
-        h.assertTrue(p.getData(Housy.BANK.get()) == before, "Charged for distant build");
+        h.assertTrue(Housy.bank(p) == before, "Charged for distant build");
         h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.STONE.defaultBlockState());
         Housy.build(p, house, origin, 1, false);
         h.assertTrue(
-                p.getData(Housy.BANK.get()) == before
+                Housy.bank(p) == before
                         && h.getLevel().getBlockState(origin.offset(0, 0, 4)).is(Blocks.STONE),
                 "Overwrote occupied area");
         h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.AIR.defaultBlockState());
         String result = Housy.build(p, house, origin, 1, false);
         h.assertTrue(
                 h.getLevel().getBlockState(origin.offset(0, 0, 4)).is(Blocks.STONE_BRICK_STAIRS)
-                        && p.getData(Housy.BANK.get()) == 0,
+                        && Housy.bank(p) == 0,
                 result);
         h.succeed();
     }
@@ -433,7 +428,7 @@ public class HousyTests {
         var result = Housy.build(p, fixture(h), origin, 1, false);
         h.assertTrue(
                 result.startsWith("Built ")
-                        && p.getData(Housy.BANK.get()) == 0
+                        && Housy.bank(p) == 0
                         && new Wallet(p).cash() == 0,
                 result);
         h.succeed();
@@ -495,13 +490,13 @@ public class HousyTests {
         String key = "lighthouse";
         h.assertTrue(!Housy.favorite(p, "unknown", true), "Unknown favorite");
         h.assertTrue(Housy.favorite(p, key, true) && Housy.favorite(p, key, true), "Save failed");
-        h.assertTrue(p.getData(Housy.FAVORITES.get()).size() == 1, "Duplicate favorite");
-        var saved = p.serializeAttachments(h.getLevel().registryAccess());
+        h.assertTrue(Housy.favorites(p).size() == 1, "Duplicate favorite");
+        var saved = p.getPersistentData().copy();
         h.assertTrue(saved != null && saved.toString().contains(key), "Favorite not serialized");
         var restored =
                 new FakePlayer(h.getLevel(), p.getGameProfile()) {
                     void restore(CompoundTag data) {
-                        deserializeAttachments(h.getLevel().registryAccess(), data);
+                        getPersistentData().merge(data);
                     }
                 };
         restored.restore(saved);
@@ -518,7 +513,7 @@ public class HousyTests {
                         && !meta.contains("favorite"),
                 "Private favorites after reload");
         h.assertTrue(
-                Housy.favorite(p, key, false) && p.getData(Housy.FAVORITES.get()).isEmpty(),
+                Housy.favorite(p, key, false) && Housy.favorites(p).isEmpty(),
                 "Unfavorite failed");
         h.succeed();
     }
@@ -613,10 +608,12 @@ public class HousyTests {
         var p = player(h);
         var other = player(h);
         try {
-            Policy.values[0].set(0);
-            Policy.values[5].set(1);
+            var rules = Policy.DEFAULT.clone();
+            rules[0] = 0;
+            rules[5] = 1;
             for (int mode = 0; mode < 3; mode++) {
-                Policy.values[4].set(mode);
+                rules[4] = mode;
+                h.assertTrue(Policy.save(mod, rules), "Update player import rules");
                 Imports.cooldown.clear();
                 var msg = sampleUpload("minecraft:chest");
                 Imports.receive(p, msg);
@@ -675,7 +672,7 @@ public class HousyTests {
             Imports.receive(p, sampleUpload("minecraft:command_block"));
             h.assertTrue(Imports.used(p) == 0, "Unsafe block");
         } finally {
-            for (int i : new int[] {0, 4, 5}) Policy.values[i].set(Policy.DEFAULT[i]);
+            Policy.save(mod, Policy.DEFAULT);
             cleanup(p);
         }
         h.succeed();
@@ -701,8 +698,10 @@ public class HousyTests {
                             && Policy.permits(p, 0)
                             && !Policy.permits(p, 1)
                             && !Policy.permits(p, 2)
-                            && Housy.RANGE.get() == 24,
+                            && Policy.get(9) == 24,
                     "Permission mixup");
+            Policy.flush();
+            h.assertTrue(Housy.RANGE.get() == 24 && Policy.permits(p, 0), "Saved rule values");
             p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
             h.assertTrue(!Policy.free(p), "Free placement enabled");
             var origin = h.absolutePos(new BlockPos(11, 2, 2));
@@ -938,7 +937,7 @@ public class HousyTests {
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
         long cost = house.meta().getInt("price");
-        p.setData(Housy.BANK.get(), 2 * cost);
+        Housy.bank(p, 2 * cost);
         var chest = origin.offset(-1, 0, 1);
         var stone = origin.offset(-1, 0, 2);
         var inside = origin.offset(-3, 1, 3);
@@ -952,7 +951,7 @@ public class HousyTests {
         h.assertTrue(
                 warning.token() != null
                         && warning.missing() == 1
-                        && p.getData(Housy.BANK.get()) == 2 * cost
+                        && Housy.bank(p) == 2 * cost
                         && level.isEmptyBlock(origin.offset(0, 0, 4)),
                 "Expected warning without charge or placement");
         level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
@@ -960,11 +959,11 @@ public class HousyTests {
         h.assertTrue(
                 revised.token() != null
                         && revised.missing() == 2
-                        && p.getData(Housy.BANK.get()) == 2 * cost,
+                        && Housy.bank(p) == 2 * cost,
                 "Stale confirmation accepted");
         var result = Placement.attempt(p, house, origin, 1, false, revised.token());
         h.assertTrue(
-                result.built() && result.missing() == 2 && p.getData(Housy.BANK.get()) == cost,
+                result.built() && result.missing() == 2 && Housy.bank(p) == cost,
                 "Partial build payment");
         h.assertTrue(
                 level.getBlockEntity(chest) == box
@@ -979,7 +978,7 @@ public class HousyTests {
                 "Reused ticket");
         var full = Placement.attempt(p, house, origin, 1, false, null);
         h.assertTrue(
-                !full.built() && full.token() == null && p.getData(Housy.BANK.get()) == cost,
+                !full.built() && full.token() == null && Housy.bank(p) == cost,
                 "Fully blocked structure charged");
         h.assertTrue(
                 BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
@@ -989,7 +988,7 @@ public class HousyTests {
                         && box.getItem(0).getCount() == 7
                         && level.getBlockState(stone).is(Blocks.STONE)
                         && level.getBlockState(inside).is(Blocks.GOLD_BLOCK)
-                        && p.getData(Housy.BANK.get()) == 2 * cost,
+                        && Housy.bank(p) == 2 * cost,
                 "Partial undo damaged original blocks");
         h.succeed();
     }
