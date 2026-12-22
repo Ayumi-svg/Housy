@@ -1,5 +1,7 @@
 ## Forge 1.20.1 backport
 
+Gave the rotating catalogue preview dedicated lighting so previously rendered items no longer change the shading.
+
 Install `build/libs/housy-forge-1.20.1-1.9.0.jar` on both client and server. Use Minecraft Java 1.20.1, Forge 47.4.10 and Java 17. Use a separate profile and a fresh 1.20.1 world. Back up existing worlds first. Opening a newer Minecraft save in 1.20.1 can cause permanent data loss.
 
 This branch targets Forge only. The NeoForge 1.21.1 release stays on its original branch. Use the same game, loader and mod versions across players.

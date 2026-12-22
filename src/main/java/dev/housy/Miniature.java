@@ -75,7 +75,16 @@ final class Miniature implements AutoCloseable {
             Blueprint.draw(view, projection);
             return;
         }
-        draw(view, projection, false);
+        // Cached vertices retain model-space normals. Light the roof and side
+        // faces consistently, independent of the last GUI item rendered.
+        RenderSystem.setShaderLights(
+                new org.joml.Vector3f(.55f, .85f, .38f).normalize(),
+                new org.joml.Vector3f(-.36f, .55f, -.62f).normalize());
+        try {
+            draw(view, projection, false);
+        } finally {
+            com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
+        }
     }
 
     void draw(Matrix4f view, Matrix4f projection, boolean ghost) {
