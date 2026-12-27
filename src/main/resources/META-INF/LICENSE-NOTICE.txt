@@ -1,0 +1,19 @@
+Housy 1.9.0
+Copyright (C) 2026 Pumpkyy and respective contributors
+
+Original Housy software, including Pumpkyy's original Bento-derived UI,
+is licensed under the GNU General Public License, version 3 only
+(SPDX: GPL-3.0-only). See LICENSE for the full license text.
+
+This license does not relicense bundled or imported structures, schematic
+files, third-party artwork, sounds, or other third-party materials. Those
+remain subject to their respective rights holders' existing terms. Preserve
+STRUCTURES.md and all applicable notices. Inclusion or attribution of
+a house design does not establish permission to redistribute it.
+
+Corresponding source for this software must be made available in accordance
+with GPLv3 when distributing the modified release.
+Source project: https://github.com/Ayumi-svg/Housy
+
+Housy is an unofficial mod and is not approved by or associated with Mojang
+or Microsoft.
