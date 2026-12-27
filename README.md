@@ -1,4 +1,11 @@
-# Housy
+# Housy (NeoForge 1.21.1)
+
+## Supported versions
+
+- [NeoForge 1.21.1 (Java 21)](https://github.com/Ayumi-svg/Housy/tree/main)
+- [Forge 1.20.1 (Java 17)](https://github.com/Ayumi-svg/Housy/tree/forge-1.20.1)
+
+Both versions are supported. Choose the branch matching your game and mod loader.
 
 By **Pumpkyy** · [GPLv3 (original software)](LICENSE). Bundled and imported structures retain their respective rights holders' terms. The catalogue uses Pumpkyy’s Bento UI kit.
 
