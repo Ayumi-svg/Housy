@@ -1,6 +1,6 @@
 # Housy
 
-By **Pumpkyy** · [All Rights Reserved](LICENSE). The catalogue uses Pumpkyy’s Bento UI kit.
+By **Pumpkyy** · [GPLv3 (original software)](LICENSE). Bundled and imported structures retain their respective rights holders' terms. The catalogue uses Pumpkyy’s Bento UI kit.
 
 Remove any older Housy JAR first. Install **housy-1.9.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
