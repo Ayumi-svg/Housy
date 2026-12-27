@@ -1,10 +1,17 @@
-# Housy
+# Housy (Forge 1.20.1)
 
-## Forge 1.20.1 backport
+## Supported versions
+
+- [NeoForge 1.21.1 (Java 21)](https://github.com/Ayumi-svg/Housy/tree/main)
+- [Forge 1.20.1 (Java 17)](https://github.com/Ayumi-svg/Housy/tree/forge-1.20.1)
+
+Both versions are supported. Choose the branch matching your game and mod loader.
+
+## Forge 1.20.1 release
 
 Install `build/libs/housy-forge-1.20.1-1.9.0.jar` on both client and server. Use Minecraft Java 1.20.1, Forge 47.4.10 and Java 17. Use a separate profile and a fresh 1.20.1 world. Back up existing worlds first. Opening a newer Minecraft save in 1.20.1 can cause permanent data loss.
 
-This branch targets Forge only. The NeoForge 1.21.1 release stays on its original branch. Use the same game, loader and mod versions across players.
+This branch targets Forge only. The NeoForge 1.21.1 release is on the main branch. Use the same game, loader and mod versions across players.
 
 Imports can only use blocks present in 1.20.1 and installed mods. Preview imported homes and review missing blocks before purchase. Emerald savings, pending builds and favorites use Forge player data.
 On 1.20.1, newer tuff pieces use andesite or stone brick equivalents, short grass uses grass, and copper doors and trapdoors use jungle wood. Copper bulbs become shroomlights, so they stay lit and cannot be toggled with redstone. These substitutions apply to the catalogue and compatible imports.
