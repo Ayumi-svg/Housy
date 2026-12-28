@@ -218,7 +218,7 @@ I originally made these mods for my own gameplay :'> My bf and I play A LOT toge
 
 I wanna be really transparent about how I made them. I used AI tools (mostly Astra 6.3) for a big chunk of the coding and implementation. On my end, I worked on the GUIs, layered the SFX, planned out the gameplay mechanics, and spent so much time experimenting, testing, and tweaking little details until it felt right. It's really not a "one prompt and you're done" type of thing, yk? T^T
 
-I'll NEVER say my work is on the same level as what mod studios do, I'll forever be way below that. Still, I didn't wanna publish something rushed that looks like zero effort went into it. Like, how embarrassing would it be to already be using AI and STILL not put in any effort 😭
+I'll NEVER say my work is on the same level as what mod studios do, I'll forever be way below that. Still, I didn't wanna publish something rushed that looks like zero effort went into it. 😭
 
 I'm still learning, and I'm DEFINITELY NOT an experienced mod dev. Profit was never the main goal. I really just wanted something fun for me and my BF to play, and somewhere along the way I thought, "hmm, maybe other people would enjoy this too."
 
