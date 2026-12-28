@@ -49,9 +49,13 @@ Auto detection checks available providers in this order:
 
 `lightmanscurrency` → `numismatics` → `numismaticoverhaul` → `sdmeconomy` → `cobbledollars` → `dotcoinmod` → `coinsje` → `custom` → `emeralds`.
 
-Custom coins appear only when at least one valid item denomination is configured. A missing or unavailable manually selected provider falls back to emeralds. Account currencies use the provider's balance; they do not require depositing into the Housy Bank.
+Custom coins appear only when at least one valid item denomination is configured. A missing or unavailable manually selected provider falls back to emeralds.
 
-If you switch an existing world from emeralds to an account-based currency while your saved Housy Bank balance (`Housy.BANK`) is greater than zero, the **Bank** tab shows a withdraw-only **Legacy Emerald Bank**. Withdraw the remaining emeralds as usual. Once the legacy balance reaches zero, the Bank tab hides automatically. Back up the world before changing currencies.
+### Why the Bank tab is hidden with some currency mods
+
+- **Account, wallet, and purse mods** (Lightman's Currency, Create: Numismatics, Numismatic Overhaul, SDM Economy, and CobbleDollars) already manage storage on their own. Housy reads and spends directly from that mod's balance and automatically hides its built-in **Bank** tab to avoid having two separate banks.
+- **Physical coin and item currencies** (Emeralds, Coins JE, Dot Coin Mod, and Custom Item-Coins) keep the **Bank** tab, with each currency storing its own separate balance.
+- **Legacy Emerald Bank fallback:** If a world or server switches from Emeralds to an account-based currency mod while a player still has emeralds stored in Housy, the **Bank** tab stays visible in withdraw-only mode until those emeralds are taken out, then hides automatically. Back up the world before changing currencies.
 
 ## Buy a home
 
@@ -63,7 +67,7 @@ Craft a House Catalogue with this grid or use `/give @s housy:house_catalogue`.
 | Emerald block | Compass | Emerald block |
 | Gold ingot | Cartography table | Gold ingot |
 
-Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin and tilt it. Scroll over the model to zoom. Right-click it to restore the starting view and automatic rotation. When using emeralds, **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Physical item-coin providers support their own denominations in the Housy Bank. Withdraw up to one stack per click. Saved balances survive death. With account-based currencies, use the external balance directly (see [Multi-currency compatibility](#multi-currency-compatibility)).
+Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin and tilt it. Scroll over the model to zoom. Right-click it to restore the starting view and automatic rotation. When using emeralds, **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Physical item-coin providers each keep their own separate balance in the Housy Bank. Withdraw up to one stack per click. Saved balances survive death. With account-, wallet-, or purse-based currency mods, Housy spends directly from that mod's balance and hides the Bank tab (see [Why the Bank tab is hidden with some currency mods](#why-the-bank-tab-is-hidden-with-some-currency-mods)).
 
 Choose **Position house**. Keep holding the catalogue. The side panels show your current bindings. The translucent blueprint shows occupied blocks. Doors glow gold and the ground arrow marks the template’s local north edge. The arrow is a reference, so check the door if the original builder used another front. The gold cube marks the template origin.
 
