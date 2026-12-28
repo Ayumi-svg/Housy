@@ -7,11 +7,11 @@
 - [NeoForge 1.21.1 (Java 21)](https://github.com/Ayumi-svg/Housy/tree/main)
 - [Forge 1.20.1 (Java 17)](https://github.com/Ayumi-svg/Housy/tree/forge-1.20.1)
 
-Both versions are supported. Choose the branch matching your game and mod loader.
+NeoForge 1.21.1 is on **1.10.0**. Forge 1.20.1 (the `forge-1.20.1` branch) is still on **1.9.0**. Choose the branch matching your game and mod loader. The multi-currency features below are for NeoForge 1.21.1.
 
 By **Pumpkyy** · [GPLv3 (original software)](LICENSE). Bundled and imported structures retain their respective rights holders' terms. The catalogue uses Pumpkyy’s Bento UI kit.
 
-Remove any older Housy JAR first. Install **housy-1.9.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
+Remove any older Housy JAR first. Install **housy-1.10.0.jar** on both client and server with Minecraft 1.21.1, Java 21 and NeoForge 21.1.268. Only the host needs the house files. In single player and LAN, the host is the integrated server.
 
 Catalogue sounds play locally and follow Minecraft’s Master Volume. Hovering plays a soft mango tap, clicking plays a peach click, and toggling a favorite plays a berry pop.
 
@@ -29,6 +29,30 @@ Favorites are private to your player in that world and survive death, reconnects
 
 Search for **House Catalogue** in Creative or look in Tools & Utilities. By default, every Creative player can build without paying, including on multiplayer servers. Prices remain visible for comparison. The server checks game mode again on confirmation. Clearance, distance and world protection rules still apply.
 
+## Multi-currency compatibility
+
+Vanilla emeralds remain the built-in default when no external currency is available and no custom coins are configured. Housy has no required additional runtime mod dependencies. External currency adapters are registered only when their mod is loaded (`ModList.get().isLoaded(...)`) and the adapter initializes successfully. Choose a currency under **Settings → Economy**; the default setting, **Auto**, detects the first available provider.
+
+| Currency | Type | Provider / mod ID | Default price rate |
+| --- | --- | --- | ---: |
+| Emeralds | Physical + Housy Bank (built-in) | `emeralds` | 1.0× |
+| Lightman's Currency | Account / wallet | `lightmanscurrency` | 10.0× |
+| Create: Numismatics | Account + carried coins | `numismatics` | 1.0× |
+| Numismatic Overhaul: Reforged Again | Coin Purse | `numismaticoverhaul` | 10.0× |
+| SDM Economy | Account | `sdmeconomy` | 1.0× |
+| CobbleDollars | Account | `cobbledollars` | 50.0× |
+| Dot Coin Mod | Physical item-coins + Housy Bank | `dotcoinmod` | 1.0× |
+| Coins JE | Physical item-coins + Housy Bank | `coinsje` | 1.0× |
+| Custom Item-Coins | Config-driven physical item-coins + Housy Bank | `custom` (built-in provider) | 1.0× |
+
+Auto detection checks available providers in this order:
+
+`lightmanscurrency` → `numismatics` → `numismaticoverhaul` → `sdmeconomy` → `cobbledollars` → `dotcoinmod` → `coinsje` → `custom` → `emeralds`.
+
+Custom coins appear only when at least one valid item denomination is configured. A missing or unavailable manually selected provider falls back to emeralds. Account currencies use the provider's balance; they do not require depositing into the Housy Bank.
+
+If you switch an existing world from emeralds to an account-based currency while your saved Housy Bank balance (`Housy.BANK`) is greater than zero, the **Bank** tab shows a withdraw-only **Legacy Emerald Bank**. Withdraw the remaining emeralds as usual. Once the legacy balance reaches zero, the Bank tab hides automatically. Back up the world before changing currencies.
+
 ## Buy a home
 
 Craft a House Catalogue with this grid or use `/give @s housy:house_catalogue`.
@@ -39,7 +63,7 @@ Craft a House Catalogue with this grid or use `/give @s housy:house_catalogue`.
 | Emerald block | Compass | Emerald block |
 | Gold ingot | Cartography table | Gold ingot |
 
-Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin and tilt it. Scroll over the model to zoom. Right-click it to restore the starting view and automatic rotation. **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Withdraw up to one stack per click. Saved balances survive death.
+Right-click in air to browse. Scroll the list, click a row to inspect it, then drag the model to spin and tilt it. Scroll over the model to zoom. Right-click it to restore the starting view and automatic rotation. When using emeralds, **Bank → Deposit all** moves all carried emeralds and emerald blocks, including those inside shulker boxes, to a personal bank. Physical item-coin providers support their own denominations in the Housy Bank. Withdraw up to one stack per click. Saved balances survive death. With account-based currencies, use the external balance directly (see [Multi-currency compatibility](#multi-currency-compatibility)).
 
 Choose **Position house**. Keep holding the catalogue. The side panels show your current bindings. The translucent blueprint shows occupied blocks. Doors glow gold and the ground arrow marks the template’s local north edge. The arrow is a reference, so check the door if the original builder used another front. The gold cube marks the template origin.
 
@@ -56,7 +80,7 @@ Choose **Position house**. Keep holding the catalogue. The side panels show your
 
 Tap for one step or hold a movement key for repeat. **Blueprint** is the default. It skips internal faces and groups cells for very large models. **Detailed** shows translucent block models and textures, with red highlights for obstructed positions. It caches geometry while moving, mirroring and rotating. Some special blocks may have simplified models. Builds over 20,000 blocks or models that cannot be rendered use Blueprint. Your selection is saved on this client in `housy-client.toml`.
 
- Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. The server spends bank funds first, then checks inventory and shulker boxes in slot order. Breaking a block returns change in emeralds. Any change that cannot fit is credited to the bank.
+ Rebind in Controls → Housy. Enter or Shift + Use confirms. Esc or X cancels. For emeralds and physical item-coins, the server spends Housy Bank funds first, then checks inventory and shulker boxes in slot order. Breaking a higher denomination returns change in the active item currency. Change that cannot fit is credited to the bank. Account-based providers handle payment through their own balance or wallet; Create: Numismatics can also use carried coins.
 
 **Red areas mark house blocks that would be skipped.** Housy only places blocks in air. Existing blocks, plants, fluids and containers stay in place. Obstacles in empty rooms do not count. A blocked doorway, missing wall or unsupported roof can make the result unusable. Normal Minecraft physics still apply after placement.
 
@@ -66,11 +90,13 @@ A fully blocked house cannot be purchased. Choose flat open ground, raise the ho
 
 ## Inspect, undo and keep
 
-Use the same version of Housy on all clients and the server. Review applies to new builds placed in 1.9.0 or later.
+Use the same version of Housy on all clients and the server. Review applies to builds placed with build-review support and recorded by Housy.
 
 - **Inspect** or Esc lets you walk around. Use the catalogue again to reopen the review. Pending reviews have no timer and are saved with the player across reconnects and death.
-- **Undo & move** removes the blocks Housy placed and refunds the amount actually paid to the Catalogue Bank. Free builds give no emeralds. If the house is still listed, positioning resumes with its previous origin, rotation and mirror. Rebuilding uses the current price and permissions. Repeat as often as needed, or cancel positioning to keep the refund.
+- **Undo & move** removes the blocks Housy placed and refunds the amount actually paid in the original purchase currency. Free builds give no refund. If the house is still listed, positioning resumes with its previous origin, rotation and mirror. Rebuilding uses the current price and permissions. Repeat as often as needed, or cancel positioning to keep the refund.
 - **Keep build → Confirm keep** permanently ends Housy undo for that placement. You can still use ordinary Minecraft building tools.
+
+Pending build reviews store both the paid amount and its currency ID. Undo and failed placements use that original currency, even if the server has switched providers. If the original provider is unavailable or cannot accept a refund, Housy attempts to credit the saved Housy Bank balance instead (subject to its capacity); the amount is not converted using the new rate. Older reviews without a currency tag are treated as emerald purchases.
 
 Inspect before editing, storing items or operating a farm. Undo requires the player to be nearby in the same dimension, the area loaded, and players outside the outline. The server checks every recorded position and block entity before removing anything. If a block or inventory changed, restore it and retry, or keep the build. Changes such as opening doors are allowed. Pre-existing obstructions are excluded. Undo does not roll back surrounding world changes from fluids, redstone or other game mechanics.
 
@@ -127,12 +153,15 @@ To supply a verified credit, set `"author"` on the structure's entry in `config/
 
 ### Server settings and permissions
 
-The world owner and level-4 operators see **Settings**. Everyone else starts with **Homes** and **Bank**. **Import** appears with upload permission. Granting upload access alone never grants **Admin** or **Settings**. Lower-level operators who receive price or rename access see only their authorized editing tools in **Admin**.
+The world owner and level-4 operators see **Settings**. Everyone else starts with **Homes** and, when available, **Bank**. The Bank tab hides for account-based currencies when there is no remaining legacy emerald balance. **Import** appears with upload permission. Granting upload access alone never grants **Admin** or **Settings**. Lower-level operators who receive price or rename access see only their authorized editing tools in **Admin**.
 
 1. Open **Settings → Access** and choose who can import, rename, set prices and run `/housy reload`. Defaults are level 4 for imports and editing and level 2 for reloading. Open any permission selector to see examples of Minecraft operator powers. A plus sign includes higher levels. Changing a Housy permission leaves Minecraft operator ranks unchanged. **Owner only** is available in integrated worlds. Dedicated servers use operator levels. **Disabled** stops all GUI imports.
 2. Under **Imports**, choose a mode for future player uploads, set the per-player limit (default 10, range 1–100) and set the volume limit (default 500,000 block spaces, applies to all GUI uploads). Volume is width × height × length, including air. Existing builds retain their visibility. Lowering the quota keeps existing builds.
 3. Under **Building**, adjust free Creative placement, partial builds and distance (default 48 blocks). Hold Shift for single-unit adjustments.
-4. Click **Save changes** to apply the draft to the server and persist it in `housy-server.toml`. **Reset defaults** changes the draft until you save. Changing settings refreshes clients and cancels active placement previews.
+4. Open **Settings → Economy** to choose the server-wide currency. Click **Currency** to open the two-column **Active currency** selector. It offers Auto, emeralds, installed and successfully initialized currency mods, and Custom when valid denominations are configured. Click the **Price rate** value to type a multiplier (0.01× to 100,000×); this disables **Auto-rate defaults**. Turn Auto-rate defaults back on to use each provider's default rate.
+5. Click **Save changes** to apply the draft to the server and persist it in `housy-server.toml`. **Reset defaults** changes the draft until you save. Changing settings refreshes clients and cancels active placement previews.
+
+Click the value of any numeric stepper (**Builds per player**, **Maximum volume**, **Placement range**, **Price rate**) to enter a number directly. Enter or click outside to apply it to the draft; Esc cancels the edit. The same controls work for the percentage in **Admin → Server prices**. You hear the usual Housy typing feedback (`UiSounds`). Save or apply changes to send the draft to the server.
 
 ### From the catalogue
 
@@ -169,27 +198,51 @@ Conversion of the three non-vanilla formats imports block geometry and states on
 2. Optionally put a PNG of the same name beside it (up to 800,000 bytes) for a static preview.
 3. Run `/housy reload` with reload permission (level 2 by default). Connected clients receive the new list. Check server logs for rejected files. External entries shadow bundled files with the same relative path. Remove the external file and reload to restore a bundled one.
 
-Optional `config/housy/overrides.json` uses filenames without extensions, including relative folders with forward slashes. Each field is optional. The Y offset changes the starting preview height.
+Optional `config/housy/overrides.json` uses filenames without extensions, including relative folders with forward slashes. Each field is optional. A fixed price stores its currency provider ID alongside the amount. The Y offset changes the starting preview height.
 
 ```json
 {
-  "grand_oak_mansion": { "name": "Oak Court", "price": 95000, "yOffset": 1 }
+  "grand_oak_mansion": { "name": "Oak Court", "price": 95000, "currency": "emeralds", "yOffset": 1 }
 }
 ```
 
-Edit `config/housy-server.toml` (or the world's serverconfig override) and restart or reload after config changes. Defaults use
+A price tagged for a different active currency is ignored in favor of the current automatic price; it is not converted or deleted. Untagged older fixed prices are treated as emerald overrides.
+
+### Server config (housy-server.toml)
+
+Edit `config/housy-server.toml` (or the world's serverconfig override) and restart or reload after config changes. The economy settings are:
+
+| Key | Default | Purpose |
+| --- | --- | --- |
+| `currency` | `"auto"` | `auto` or a provider ID from the table above. Select `emeralds` to force the built-in currency. |
+| `currencyRate` | `1.0` | Manual multiplier on base emerald prices, from 0.01 to 100000.0; used when auto-rate is off. |
+| `autoRate` | `true` | Use the active provider's default price rate. |
+| `customCoins` | `[]` | Custom item denominations in the form `"modid:item_id=value"`; values must be positive whole numbers and items must exist. |
+| `sdmCurrencyId` | `""` | Optional SDM Economy currency name/ID. Blank selects the first registered SDM currency. |
+
+For example, with valid items from your installed mods:
+
+```toml
+currency = "custom"
+currencyRate = 1.0
+autoRate = false
+customCoins = ["modid:copper_coin=1", "modid:gold_coin=100"]
+sdmCurrencyId = ""
+```
+
+Automatic prices still start with the base emerald formula
 `basePrice × ((count + footprintWeight × W × L + volumeWeight × W × H × L) / 340)^exponent`,
-with base 500, weights 1 and 0.02, exponent 1.4. Air variants and structure void contribute nothing to count. Rounding steps are 50, 100, 500 and 1,000. Tier thresholds are 2,500, 10,000 and 40,000. The final price determines the tier.
+with base 500, weights 1 and 0.02, exponent 1.4. Air variants and structure void contribute nothing to count. Rounding steps are 50, 100, 500 and 1,000. Tier thresholds are 2,500, 10,000 and 40,000. Tiers (**Small**, **Medium**, **Large**, **Mansion**) use the automatic base emerald quote, including the server percentage, before currency conversion or fixed price overrides. Prices and balances use long integers; the base quote is scaled by the effective currency rate and rounded to a whole currency unit, capped at 999,999,999,999.
 
 ### Adjust server prices
 
-Open **Admin → Server prices** with price permission. Choose 25% to 200% in five-point steps, then select **Apply to all**. Reset selects 100% and still requires Apply. The server saves `pricePercent` to its Housy configuration, recalculates the automatic quotes before rounding and refreshes all catalogues. Explicit price overrides are preserved. Existing placements are cancelled on refresh to prevent purchases at stale prices.
+Open **Admin → Server prices** with price permission. Choose 25% to 200% in five-point steps, or click the percentage to type a whole number, then select **Apply changes**. Reset selects 100% and still requires Apply. The server saves `pricePercent` to its Housy configuration, recalculates the base emerald quotes before rounding, applies the active currency rate and refreshes all catalogues. Matching fixed price overrides are preserved. Existing placements are cancelled on refresh to prevent purchases at stale prices.
 
 ### Set one house’s price
 
-Open **Admin → Edit houses → Fixed price** with price permission. Choose a house from the list, click its emerald amount, type a whole number from 1 to 2,000,000,000, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes only that price and restores the current calculated amount, including the server percentage.
+Open **Admin → Edit houses → Fixed price** with price permission. Choose a house from the list, click its price, type a whole number from 1 to 999,999,999,999 in the active currency, then press **Save** or Enter. The list shows which houses use automatic or fixed pricing. **Use auto** removes the fixed price and its currency tag and restores the calculated amount, including the server percentage and currency rate.
 
-The server saves changes in `config/housy/overrides.json` and refreshes every connected catalogue immediately. Changes to prices cancel active placement previews. If you edit that file by hand, run `/housy reload` before making further changes in the editor. Existing names, Y offsets and unrelated entries are preserved.
+The server saves the price and active currency ID in `config/housy/overrides.json` and refreshes every connected catalogue immediately. A fixed override applies only while its currency matches the active provider. Changes to prices cancel active placement previews. If you edit that file by hand, run `/housy reload` before making further changes in the editor. Existing names, Y offsets and unrelated entries are preserved.
 
 ### Rename a house
 
