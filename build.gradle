@@ -7,6 +7,47 @@ version = '1.9.0'
 group = 'dev.housy'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+repositories {
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        name = 'CurseMaven'
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+configurations {
+    liveModRuntime
+}
+
+def modLiveModRuntime = obfuscation.createRemappingConfiguration(configurations.liveModRuntime)
+
+dependencies {
+    compileOnly('maven.modrinth:lightmans-currency:CmqiNDe3') { transitive = false }
+    compileOnly('maven.modrinth:numismatics:OYnlR0GB') { transitive = false }
+    compileOnly('curse.maven:numismatic-overhaul-reforged-again-1294551:7263660') { transitive = false }
+    compileOnly('curse.maven:sdm-economy-1102542:6689080') { transitive = false }
+    compileOnly('maven.modrinth:cobbledollars:jwMDNaJ7') { transitive = false }
+    compileOnly('maven.modrinth:dot-coin-mod:xawdvSWz') { transitive = false }
+    compileOnly('maven.modrinth:coins-je:43uHCImb') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:lightmans-currency:CmqiNDe3') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:numismatics:OYnlR0GB') { transitive = false }
+    add(modLiveModRuntime.name, 'curse.maven:numismatic-overhaul-reforged-again-1294551:7263660') { transitive = false }
+    add(modLiveModRuntime.name, 'curse.maven:sdm-economy-1102542:6689080') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:cobbledollars:jwMDNaJ7') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:dot-coin-mod:xawdvSWz') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:coins-je:43uHCImb') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:architectury-api:1MKTLiiG') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:bookshelf-lib:7eS5OIHj') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:create:8amzvn9x') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:cobblemon:vm5zUZAg') { transitive = false }
+    add(modLiveModRuntime.name, 'maven.modrinth:kotlin-for-forge:mgARHmaN') { transitive = false }
+}
+
 legacyForge {
     version = '1.20.1-47.4.10'
     mods {
@@ -15,11 +56,25 @@ legacyForge {
     runs {
         gameTestServer {
             type = 'gameTestServer'
+            gameDirectory = project.file('build/gametest-run')
+            systemProperty 'forge.enabledGameTestNamespaces', 'housy'
+        }
+        gameTestModsServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('build/gametest-mods-run')
             systemProperty 'forge.enabledGameTestNamespaces', 'housy'
         }
         client { client() }
         server { server() }
     }
+}
+
+tasks.register('syncGameTestMods', Sync) {
+    from configurations.liveModRuntime
+    into layout.buildDirectory.dir('gametest-mods-run/mods')
+}
+tasks.matching { it.name == 'runGameTestModsServer' }.configureEach {
+    dependsOn tasks.named('syncGameTestMods')
 }
 
 tasks.named('jar') {

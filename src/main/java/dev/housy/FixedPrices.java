@@ -9,18 +9,41 @@ import java.io.IOException;
 import java.nio.file.*;
 
 final class FixedPrices {
-    static final int MAX = 2_000_000_000;
+    static final long MAX = 999_999_999_999L;
 
-    static int automatic(CompoundTag m) {
+    static long automatic(CompoundTag m) {
         return Catalogue.price(m.getInt("w"), m.getInt("h"), m.getInt("l"), m.getInt("count"));
     }
 
     // Preserve names, placement offsets and unrelated entries. Reject edits against stale data.
-    static JsonObject save(Path file, JsonObject expected, String key, Integer price)
+    static JsonObject save(Path file, JsonObject expected, String key, Long price)
+            throws IOException {
+        return save(file, expected, key, price, CurrencyManager.active().id());
+    }
+
+    static JsonObject save(
+            Path file, JsonObject expected, String key, Long price, String currencyId)
             throws IOException {
         if (price != null && (price < 1 || price > MAX))
             throw new IllegalArgumentException("Invalid price");
-        return write(file, expected, key, "price", price == null ? null : new JsonPrimitive(price));
+        var disk =
+                Files.exists(file)
+                        ? JsonParser.parseString(Files.readString(file)).getAsJsonObject()
+                        : new JsonObject();
+        if (!disk.equals(expected))
+            throw new IOException("Overrides changed on disk. Run /housy reload.");
+        JsonObject entry = disk.has(key) ? disk.getAsJsonObject(key) : new JsonObject();
+        if (price == null) {
+            entry.remove("price");
+            entry.remove("currency");
+        } else {
+            entry.addProperty("price", price);
+            entry.addProperty("currency", currencyId == null || currencyId.isEmpty() ? "emeralds" : currencyId);
+        }
+        if (entry.size() == 0) disk.remove(key);
+        else disk.add(key, entry);
+        writeDisk(file, disk);
+        return disk;
     }
 
     static boolean validName(String name) {
@@ -60,6 +83,11 @@ final class FixedPrices {
         else entry.add(field, value);
         if (entry.size() == 0) disk.remove(key);
         else disk.add(key, entry);
+        writeDisk(file, disk);
+        return disk;
+    }
+
+    private static void writeDisk(Path file, JsonObject disk) throws IOException {
         Path temp = Files.createTempFile(file.getParent(), "prices-", ".tmp");
         try {
             Files.writeString(
@@ -72,7 +100,6 @@ final class FixedPrices {
         } finally {
             Files.deleteIfExists(temp);
         }
-        return disk;
     }
 
     static void handle(ServerPlayer p, CompoundTag tag) {
@@ -93,17 +120,25 @@ final class FixedPrices {
                 m.putBoolean("renamed", name != null);
                 m.putString("name", name == null ? m.getString("defaultName") : name);
             } else {
-                Integer value = null;
+                Long value = null;
                 if (action.equals("fixed")) {
-                    if (!tag.contains("price", 3)) return;
-                    value = tag.getInt("price");
+                    if (!tag.contains("price", 4) && !tag.contains("price", 3)) return;
+                    value = tag.getLong("price");
                     if (value < 1 || value > MAX) return;
                 } else if (!action.equals("automatic") || !m.getBoolean("fixed")) return;
-                Catalogue.overrides = save(file, Catalogue.overrides, key, value);
-                int price = value == null ? automatic(m) : value;
+                Catalogue.overrides =
+                        save(file, Catalogue.overrides, key, value, CurrencyManager.active().id());
+                long price = value == null ? automatic(m) : value;
+                long base =
+                        Catalogue.baseQuote(
+                                m.getInt("w"),
+                                m.getInt("h"),
+                                m.getInt("l"),
+                                m.getInt("count"),
+                                Housy.PERCENT.get());
                 m.putBoolean("fixed", value != null);
-                m.putInt("price", price);
-                m.putString("tier", Catalogue.tier(price));
+                m.putLong("price", price);
+                m.putString("tier", Catalogue.tier(base));
             }
         } catch (Exception ex) {
             com.mojang.logging.LogUtils.getLogger().warn("Could not save house settings", ex);

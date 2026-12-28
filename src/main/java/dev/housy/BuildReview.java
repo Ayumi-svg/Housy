@@ -27,13 +27,16 @@ final class BuildReview {
             BlockPos origin,
             int rotation,
             boolean mirror,
-            int cost,
+            long cost,
+            String currencyId,
             int[] cells,
             BitSet blocked,
             BitSet cave,
             BitSet emptyVoid) {
         var level = p.serverLevel();
         var info = new CompoundTag();
+        String cid = (currencyId == null || currencyId.isEmpty()) ? "emeralds" : currencyId;
+        Currency cur = CurrencyManager.byId(cid);
         info.putUUID("build", UUID.randomUUID());
         info.putString("id", meta.getString("id"));
         info.putString("name", meta.getString("name"));
@@ -41,7 +44,11 @@ final class BuildReview {
         info.putLong("pos", origin.asLong());
         info.putInt("rotation", rotation);
         info.putBoolean("mirror", mirror);
-        info.putInt("cost", cost);
+        info.putLong("cost", cost);
+        info.putString("currency", cid);
+        info.putString(
+                "formattedCost",
+                cost == 0 ? "Free" : (cur != null ? cur.format(cost) : String.format(Locale.US, "%,d", cost)));
         var journal = new CompoundTag();
         var palette = new ListTag();
         var states = new IdentityHashMap<BlockState, Integer>();
@@ -131,9 +138,12 @@ final class BuildReview {
         if (!level.getEntitiesOfClass(
                         net.minecraft.world.entity.player.Player.class, box, e -> !e.isSpectator())
                 .isEmpty()) return "Move players outside the house";
-        int cost = info.getInt("cost");
-        long bank = Housy.bank(p);
-        if (cost < 0 || bank > Long.MAX_VALUE - cost) return "Make room in your bank";
+        long cost = info.getLong("cost");
+        String currencyId = info.contains("currency") ? info.getString("currency") : "emeralds";
+        Currency target = CurrencyManager.byId(currencyId);
+        long bank = CurrencyManager.bankBalance(p, currencyId);
+        if (cost < 0 || ((target == null || target.usesHousyBank()) && bank > Long.MAX_VALUE - cost))
+            return "Make room in your bank";
         var palette = journal.getList("palette", 10);
         var states = new BlockState[palette.size()];
         for (int i = 0; i < states.length; i++)
@@ -175,7 +185,18 @@ final class BuildReview {
                     air.defaultBlockState(),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
         }
-        if (cost > 0) Housy.bank(p, bank + cost);
+        if (cost > 0) {
+            if (!CurrencyManager.refund(p, currencyId, cost))
+                p.sendSystemMessage(
+                        net.minecraft.network.chat.Component.literal(
+                                "Housy • Could not refund " + cost + " (" + currencyId + ")"));
+            else if (target == null)
+                p.sendSystemMessage(
+                        net.minecraft.network.chat.Component.literal(
+                                "Housy • Original currency unavailable; saved in "
+                                        + currencyId
+                                        + " bank."));
+        }
         return null;
     }
 }

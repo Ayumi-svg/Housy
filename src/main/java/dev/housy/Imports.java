@@ -128,7 +128,11 @@ final class Imports {
             packet.putInt("used", used(q));
             if (visible(q, id, true)) {
                 var copy = Catalogue.houses.get(id).meta().copy();
-                copy.putInt("automatic", FixedPrices.automatic(copy));
+                long autoPrice = FixedPrices.automatic(copy);
+                Currency c = CurrencyManager.active();
+                copy.putLong("automatic", autoPrice);
+                copy.putString("formattedPrice", c.format(copy.getLong("price")));
+                copy.putString("formattedAuto", c.format(autoPrice));
                 describe(q, copy);
                 packet.put("entry", copy);
             }

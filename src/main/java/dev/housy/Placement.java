@@ -165,7 +165,7 @@ final class Placement {
             return Result.reject("Area obstructed • Move the house");
         if (count == cells.length)
             return Result.reject("No room to build. Move the house or raise it.");
-        int price = meta.getInt("price");
+        long price = meta.getLong("price");
         if (count > 0 && (token == null || !blocked.equals(prior.blocked))) {
             UUID ticket = UUID.randomUUID();
             offers.put(
@@ -187,7 +187,9 @@ final class Placement {
                     count,
                     ticket);
         }
-        if (!free && !new Wallet(p).pay(price)) return Result.reject("Insufficient emeralds");
+        Currency currency = CurrencyManager.active();
+        if (!free && !currency.pay(p, price))
+            return Result.reject("Insufficient " + currency.plural());
         settings.addProcessor(KEEP_EXISTING).setKnownShape(true);
         if (house.template()
                 .placeInWorld(
@@ -203,7 +205,8 @@ final class Placement {
                     origin,
                     rotation,
                     mirror,
-                    free ? 0 : price,
+                    free ? 0L : price,
+                    currency.id(),
                     cells,
                     blocked,
                     cave,
@@ -216,7 +219,12 @@ final class Placement {
                     count,
                     null);
         }
-        if (!free) Housy.bank(p, Housy.bank(p) + price);
-        return Result.reject(free ? "Placement failed" : "Placement failed. Refunded to bank.");
+        if (!free) CurrencyManager.refund(p, currency.id(), price);
+        return Result.reject(
+                free
+                        ? "Placement failed"
+                        : currency.usesHousyBank()
+                                ? "Placement failed. Refunded to bank."
+                                : "Placement failed. Refunded.");
     }
 }

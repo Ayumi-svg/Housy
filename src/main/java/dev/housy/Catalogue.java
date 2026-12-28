@@ -29,24 +29,70 @@ final class Catalogue {
     static int revision;
     static JsonObject overrides;
 
-    static String tier(int price) {
-        return price < 2500
+    static String tier(long baseEmeraldPrice) {
+        return baseEmeraldPrice < 2500
                 ? "Small"
-                : price < 10000 ? "Medium" : price < 40000 ? "Large" : "Mansion";
+                : baseEmeraldPrice < 10000 ? "Medium" : baseEmeraldPrice < 40000 ? "Large" : "Mansion";
     }
 
-    static int price(int w, int h, int l, int count) {
-        return quote(w, h, l, count, Housy.PERCENT.get());
-    }
-
-    static int quote(int w, int h, int l, int count, int percent) {
+    static long baseQuote(int w, int h, int l, int count, int percent) {
         double score = count + Housy.FOOT.get() * w * l + Housy.VOL.get() * w * h * l;
         double raw = percent * 0.01 * Housy.BASE.get() * Math.pow(score / 340, Housy.POWER.get());
         int step = raw < 2500 ? 50 : raw < 10000 ? 100 : raw < 40000 ? 500 : 1000;
-        return (int) Math.max(50, Math.round(Math.min(2e9, raw) / step) * step);
+        return Math.max(50L, Math.round(Math.min(2e9, raw) / step) * step);
+    }
+
+    static long scalePrice(long baseEmerald, double rate) {
+        if (Math.abs(rate - 1.0) < 1e-9) return baseEmerald;
+        double scaled = baseEmerald * rate;
+        if (scaled >= FixedPrices.MAX) return FixedPrices.MAX;
+        return Math.max(1L, Math.round(scaled));
+    }
+
+    static long price(int w, int h, int l, int count) {
+        return quote(w, h, l, count, Housy.PERCENT.get());
+    }
+
+    static long quote(int w, int h, int l, int count, int percent) {
+        return scalePrice(baseQuote(w, h, l, count, percent), CurrencyManager.effectiveRate());
+    }
+
+    static void repriceAll() {
+        String activeId = CurrencyManager.active().id();
+        for (var entry : houses.values()) {
+            var m = entry.meta();
+            String key = m.getString("id");
+            JsonObject o =
+                    overrides != null && overrides.has(key)
+                            ? overrides.getAsJsonObject(key)
+                            : null;
+            long base =
+                    baseQuote(
+                            m.getInt("w"),
+                            m.getInt("h"),
+                            m.getInt("l"),
+                            m.getInt("count"),
+                            Housy.PERCENT.get());
+            boolean hasFixed = false;
+            long cost = scalePrice(base, CurrencyManager.effectiveRate());
+            if (o != null && o.has("price")) {
+                String tagCurrency = o.has("currency") ? o.get("currency").getAsString() : "emeralds";
+                if (activeId.equals(tagCurrency)) {
+                    long fixedVal = o.get("price").getAsLong();
+                    if (fixedVal > 0) {
+                        cost = fixedVal;
+                        hasFixed = true;
+                    }
+                }
+            }
+            m.putBoolean("fixed", hasFixed);
+            m.putLong("price", cost);
+            m.putString("tier", tier(base));
+        }
     }
 
     static void scan(MinecraftServer server) {
+        CurrencyManager.refreshProviders();
         revision++;
         houses.clear();
         Imports.entries.clear();
@@ -335,7 +381,17 @@ final class Catalogue {
         if (key.equals("ivy_overgrown_house")) title = "Ivy’s Overgrown House";
         if (key.equals("ivy_starter_house")) title = "Ivy’s Starter House";
         if (key.equals("medieval_town_hall")) title = "Medieval Town Hall & Watchtower";
-        int price = o.has("price") ? o.get("price").getAsInt() : price(w, h, l, count);
+        long base = baseQuote(w, h, l, count, Housy.PERCENT.get());
+        boolean fixed = false;
+        long price = scalePrice(base, CurrencyManager.effectiveRate());
+        if (o.has("price")) {
+            String overrideCurrency =
+                    o.has("currency") ? o.get("currency").getAsString() : "emeralds";
+            if (CurrencyManager.active().id().equals(overrideCurrency)) {
+                price = o.get("price").getAsLong();
+                fixed = true;
+            }
+        }
         if (price <= 0) throw new IOException("Invalid price");
         if (o.has("author")) author = o.get("author").getAsString().strip();
         if (author.length() <= 64
@@ -348,14 +404,14 @@ final class Catalogue {
                                                 || Character.getType(c) == Character.FORMAT))
             meta.putString("author", author);
         meta.putInt("replaced", substitutions);
-        meta.putBoolean("fixed", o.has("price"));
+        meta.putBoolean("fixed", fixed);
         meta.putString("id", key);
         meta.putString("defaultName", title);
         meta.putBoolean("renamed", o.has("name"));
         meta.putString("name", o.has("name") ? o.get("name").getAsString() : title);
         meta.putInt("offset", o.has("yOffset") ? o.get("yOffset").getAsInt() : 0);
-        meta.putString("tier", tier(price));
-        meta.putInt("price", price);
+        meta.putString("tier", tier(base));
+        meta.putLong("price", price);
         meta.putInt("count", count);
         meta.putInt("w", w);
         meta.putInt("h", h);

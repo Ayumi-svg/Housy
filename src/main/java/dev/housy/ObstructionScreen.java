@@ -18,18 +18,22 @@ final class ObstructionScreen extends Screen {
     ObstructionScreen(CompoundTag reply) {
         super(Component.literal(reply.getString("message")));
         ticket = reply.getUUID("ticket");
-        int n = reply.getInt("missing"), price = reply.getInt("cost");
+        int n = reply.getInt("missing");
+        long price = reply.getLong("cost");
         skipped =
                 String.format(
                         Locale.US, "%,d house block%s will be skipped.", n, n == 1 ? "" : "s");
+        String formatted = reply.getString("formattedCost");
         charge =
                 price == 0
                         ? "Creative • Free"
-                        : String.format(
-                                Locale.US,
-                                "Full price • %,d emerald%s",
-                                price,
-                                price == 1 ? "" : "s");
+                        : !formatted.isEmpty()
+                                ? "Full price • " + formatted
+                                : String.format(
+                                        Locale.US,
+                                        "Full price • %,d %s",
+                                        price,
+                                        Client.currencyPlural);
     }
 
     @Override

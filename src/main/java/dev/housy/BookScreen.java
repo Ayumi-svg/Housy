@@ -14,16 +14,56 @@ import net.minecraft.world.item.Items;
 
 final class BookScreen extends Screen {
     int left, top, w, h, split, scroll, index, rows;
-    private final ItemStack blockIcon = new ItemStack(Items.EMERALD_BLOCK);
-    private final ItemStack emeraldIcon = new ItemStack(Items.EMERALD);
     private int fixedCount;
     boolean drag, manual;
     float angle = 32;
     long time;
 
     private net.minecraft.client.gui.components.EditBox editorField;
+    private net.minecraft.client.gui.components.EditBox percentField;
+    private boolean editingPercent;
+    private int percentBeforeEdit;
     private boolean naming;
     private String feedback = "";
+
+    private void startPercentEdit() {
+        percentBeforeEdit = draft;
+        if (percentField == null) {
+            percentField =
+                    new net.minecraft.client.gui.components.EditBox(
+                            font, 0, 0, 76, 18, Component.literal("Server price percent"));
+            percentField.setBordered(false);
+            percentField.setMaxLength(3);
+            percentField.setFilter(v -> v.matches("\\d*"));
+        }
+        percentField.setValue(Integer.toString(draft));
+        percentField.setFocused(true);
+        percentField.moveCursorToEnd();
+        percentField.setHighlightPos(0);
+        editingPercent = true;
+    }
+
+    private void commitPercentEdit() {
+        if (!editingPercent) return;
+        editingPercent = false;
+        if (percentField != null) {
+            percentField.setFocused(false);
+            String raw = percentField.getValue().trim();
+            if (!raw.isEmpty()) {
+                try {
+                    draft = net.minecraft.util.Mth.clamp(Integer.parseInt(raw), 25, 200);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+    }
+
+    private void cancelPercentEdit() {
+        if (!editingPercent) return;
+        editingPercent = false;
+        draft = percentBeforeEdit;
+        if (percentField != null) percentField.setFocused(false);
+    }
 
     int editorY() {
         return (h - 176) / 2 + 40;
@@ -37,22 +77,23 @@ final class BookScreen extends Screen {
         if (houses.isEmpty()) return;
         feedback = "";
         editorField.setValue("");
-        editorField.setMaxLength(naming ? 48 : 10);
+        editorField.setMaxLength(naming ? 48 : 12);
         editorField.setValue(
-                naming ? house().getString("name") : Integer.toString(house().getInt("price")));
+                naming ? house().getString("name") : Long.toString(house().getLong("price")));
         editorField.setFocused(false);
     }
 
-    int entered() {
+    long entered() {
         try {
-            return Integer.parseInt(editorField.getValue());
+            return Long.parseLong(editorField.getValue());
         } catch (NumberFormatException e) {
-            return 0;
+            return 0L;
         }
     }
 
     boolean validPrice() {
-        return entered() > 0 && entered() <= FixedPrices.MAX;
+        long v = entered();
+        return v > 0 && v <= FixedPrices.MAX;
     }
 
     boolean canReset() {
@@ -64,7 +105,7 @@ final class BookScreen extends Screen {
             return FixedPrices.validName(editorField.getValue())
                     && !editorField.getValue().strip().equals(house().getString("name"));
         return validPrice()
-                && (!house().getBoolean("fixed") || entered() != house().getInt("price"));
+                && (!house().getBoolean("fixed") || entered() != house().getLong("price"));
     }
 
     void saveEdit(boolean reset) {
@@ -77,7 +118,7 @@ final class BookScreen extends Screen {
         t.putString("id", house().getString("id"));
         t.putInt("rev", revision);
         if (!reset && naming) t.putString("name", editorField.getValue().strip());
-        else if (!reset) t.putInt("price", entered());
+        else if (!reset) t.putLong("price", entered());
         Housy.CHANNEL.sendToServer(new Housy.Request(t));
     }
 
@@ -110,7 +151,7 @@ final class BookScreen extends Screen {
         star(g, x - 59, y + 3, true);
         center(
                 g,
-                (naming ? "Rename" : "Prices") + " • " + SettingsPanel.LEVEL[rules[naming ? 1 : 2]],
+                (naming ? "Rename" : "Prices") + " â€¢ " + SettingsPanel.LEVEL[rules[naming ? 1 : 2]],
                 x + 5,
                 y + 3,
                 CREAM_HI);
@@ -135,21 +176,26 @@ final class BookScreen extends Screen {
         center(
                 g,
                 font.plainSubstrByWidth(
-                        naming ? "Catalogue name" : "Auto  •  " + amount(m.getInt("automatic")),
+                        naming
+                                ? "Catalogue name"
+                                : "Auto  â€¢  "
+                                        + (m.contains("formattedAuto")
+                                                ? m.getString("formattedAuto")
+                                                : amount(m.getLong("automatic"))),
                         space),
                 x,
                 y + 51,
                 TEAL);
         well(g, x - 63, y + 63, 126, 18, TEAL);
         if (naming) star(g, x - 57, y + 68, true);
-        else gem(g, x - 56, y + 69);
+        else currencyIcon(g, currencyIcon, x - 56, y + 69);
         editorField.render(g, mx, my, 0);
         button(g, x - 64, y + 85, 61, "Save", changedEntry(), mx, my);
         button(g, x + 2, y + 85, 62, naming ? "Reset" : "Use auto", canReset(), mx, my);
         boolean valid = naming ? FixedPrices.validName(editorField.getValue()) : validPrice();
         String hint =
                 !valid
-                        ? (naming ? "Enter a valid name" : "Enter 1 to 2,000,000,000")
+                        ? (naming ? "Enter a valid name" : "Enter 1 to " + amount(FixedPrices.MAX))
                         : feedback.isEmpty()
                                 ? (naming ? "Visible to all players" : "Ignores server percentage")
                                 : feedback;
@@ -158,12 +204,41 @@ final class BookScreen extends Screen {
 
     @Override
     public boolean charTyped(char c, int mods) {
-        if (tab == 4 && admin && editorField.isFocused()) return editorField.charTyped(c, mods);
+        if (tab == 6 && settings.charTyped(c, mods)) return true;
+        if (tab == 3 && editingPercent && percentField != null) {
+            String before = percentField.getValue();
+            boolean handled = percentField.charTyped(c, mods);
+            if (!percentField.getValue().equals(before)) sounds.type();
+            return handled;
+        }
+        if (tab == 4 && admin && editorField.isFocused()) {
+            String before = editorField.getValue();
+            boolean handled = editorField.charTyped(c, mods);
+            if (!editorField.getValue().equals(before)) sounds.type();
+            return handled;
+        }
         return super.charTyped(c, mods);
     }
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (tab == 6 && settings.keyPressed(key, scan, mods)) return true;
+        if (tab == 3 && editingPercent && percentField != null) {
+            if (key == 256) {
+                cancelPercentEdit();
+                sounds.click();
+                return true;
+            }
+            if (key == 257 || key == 335) {
+                commitPercentEdit();
+                sounds.click();
+                return true;
+            }
+            String before = percentField.getValue();
+            boolean handled = percentField.keyPressed(key, scan, mods);
+            if (!percentField.getValue().equals(before)) sounds.type();
+            return handled;
+        }
         if (tab == 4 && admin && editorField.isFocused()) {
             if (key == 256) {
                 editorField.setFocused(false);
@@ -174,7 +249,11 @@ final class BookScreen extends Screen {
                 saveEdit(false);
                 return true;
             }
-            if (editorField.keyPressed(key, scan, mods)) return true;
+            String before = editorField.getValue();
+            if (editorField.keyPressed(key, scan, mods)) {
+                if (!editorField.getValue().equals(before)) sounds.type();
+                return true;
+            }
         }
         return super.keyPressed(key, scan, mods);
     }
@@ -226,7 +305,7 @@ final class BookScreen extends Screen {
     }
 
     int[] tabs() {
-        return Policy.tabs(canImport, admin, moderate);
+        return Policy.tabs(canImport, admin, moderate, usesBank || legacyBank > 0);
     }
 
     int[] tools() {
@@ -240,6 +319,8 @@ final class BookScreen extends Screen {
     }
 
     void page(int next) {
+        settings.commitEdit();
+        commitPercentEdit();
         tab = next;
         confirm = false;
         drag = false;
@@ -338,7 +419,7 @@ final class BookScreen extends Screen {
                         Component.literal("House setting"));
         editorField.setBordered(false);
         editorField.setTextColor(CREAM_HI);
-        editorField.setMaxLength(10);
+        editorField.setMaxLength(12);
         editorField.setFilter(v -> naming || v.matches("[0-9]*"));
         editorField.setResponder(v -> feedback = "");
         select(index);
@@ -402,7 +483,7 @@ final class BookScreen extends Screen {
     private static final String FILE_LIMIT = (Imports.LIMIT >> 20) + " MiB";
 
     private void importLimit(GuiGraphics g, int x, int y, String label, String value) {
-        String prefix = label + " • ";
+        String prefix = label + " â€¢ ";
         int width = font.width(prefix) + font.width(value);
         var pose = g.pose();
         pose.pushPose();
@@ -459,7 +540,7 @@ final class BookScreen extends Screen {
                         .replaceAll("[^a-z0-9_-]+", "_")
                         .replaceFirst("^[-_]+", "");
         if (key.isEmpty() || key.length() > 80) {
-            status = "Rename with 1–80 letters or digits.";
+            status = "Rename with 1â€“80 letters or digits.";
             return;
         }
         try (var in = java.nio.file.Files.newInputStream(file)) {
@@ -469,7 +550,7 @@ final class BookScreen extends Screen {
                 return;
             }
             sending = true;
-            status = "Importing…";
+            status = "Importingâ€¦";
             for (int i = 0; i < bytes.length; i += Imports.CHUNK) {
                 int end = Math.min(bytes.length, i + Imports.CHUNK);
                 var t = new CompoundTag();
@@ -489,10 +570,10 @@ final class BookScreen extends Screen {
     }
 
     boolean canBuy() {
-        return !houses.isEmpty()
-                && models.containsKey(house().getString("id"))
-                && ((rules[7] == 1 && mc.player.isCreative())
-                        || bank >= house().getInt("price") - cash);
+        if (houses.isEmpty() || !models.containsKey(house().getString("id"))) return false;
+        if (rules[7] == 1 && mc.player.isCreative()) return true;
+        long price = house().getLong("price");
+        return usesBank ? (bank >= price - cash) : (bank >= price);
     }
 
     void center(GuiGraphics g, String text, int x, int y, int color) {
@@ -587,15 +668,14 @@ final class BookScreen extends Screen {
             center(g, labels[i], x + 24, 12, TEXT);
             pose.popPose();
         }
-        String balance = amount(bank);
-        if (font.width(balance) > w - 273 && admin)
-            balance =
-                    bank >= 1000000
-                            ? (bank / 1000000) + "M"
-                            : bank >= 1000 ? (bank / 1000) + "k" : balance;
+        String balance = formattedBalance;
         int bx = w - font.width(balance) - 12;
+        if ((font.width(balance) > w - 273 && admin) || bx < 60 + slot * 51) {
+            balance = formattedCompactBalance;
+            bx = w - font.width(balance) - 12;
+        }
         if (bx >= 60 + slot * 51) {
-            gem(g, bx - 10, 13);
+            currencyIcon(g, currencyIcon, bx - 10, 13);
             title(g, font, balance, bx, 12);
         }
         if (tab == 0) drawFilters(g, mx, my);
@@ -612,7 +692,7 @@ final class BookScreen extends Screen {
                                 case 4 -> "Edit houses";
                                 case 3 -> "Server prices";
                                 case 7 ->
-                                        "Review submissions • "
+                                        "Review submissions â€¢ "
                                                 + Client.houses.stream()
                                                         .filter(
                                                                 v ->
@@ -625,30 +705,58 @@ final class BookScreen extends Screen {
                     button(g, x - 92, y + 56 + 26 * k++, 184, name, true, mx, my);
                 }
             } else if (tab == 1) {
-                center(g, "Emerald Bank", x, y + 40, TEXT);
+                boolean legacy = !usesBank && legacyBank > 0;
+                long saved = legacy ? legacyBank : bank;
+                boolean hasHigh = !highTierItem.isEmpty() && highTierRatio > 1;
+                center(g, legacy ? "Legacy Emerald Bank" : currencyName + " Bank", x, y + 40, TEXT);
                 center(
                         g,
-                        amount(bank) + " saved  •  " + amount(cash) + " carried",
+                        legacy
+                                ? formattedSaved + " saved"
+                                : formattedSaved + " saved  â€¢  " + formattedCarried + " carried",
                         x,
                         y + 54,
                         TEAL);
 
-                button(g, x - 100, y + 69, 200, "Deposit all", cash > 0, mx, my);
-                center(g, "Includes emeralds in shulker boxes", x, y + 92, TEXT_SOFT);
+                if (legacy) {
+                    center(g, "Withdraw remaining legacy emeralds", x, y + 76, TEXT_SOFT);
+                } else {
+                    button(g, x - 100, y + 69, 200, "Deposit all", cash > 0, mx, my);
+                    center(g, "Includes " + currencyPlural + " in shulker boxes", x, y + 92, TEXT_SOFT);
+                }
 
                 center(g, "Withdraw up to 64", x, y + 107, TEXT);
-                button(g, x - 100, y + 119, 97, "Emeralds", bank > 0, mx, my);
-                button(g, x + 3, y + 119, 97, "Blocks", bank >= 9, mx, my);
+                String lowLbl = lowTierLabel.isEmpty() ? "Emeralds" : lowTierLabel;
+                String highLbl = highTierLabel.isEmpty() ? "Blocks" : highTierLabel;
+                if (hasHigh) {
+                    button(g, x - 100, y + 119, 97, font.plainSubstrByWidth(lowLbl, 88), saved > 0, mx, my);
+                    button(
+                            g,
+                            x + 3,
+                            y + 119,
+                            97,
+                            font.plainSubstrByWidth(highLbl, 88),
+                            saved >= highTierRatio,
+                            mx,
+                            my);
 
-                round(g, x - 79, y + 144, 158, 17, CREAM_LO);
-                g.renderItem(blockIcon, x - 73, y + 144);
-                text(g, font, "1 block", x - 54, y + 149, TEXT);
-                center(g, "=", x - 8, y + 149, TEXT_SOFT);
-                g.renderItem(emeraldIcon, x - 1, y + 144);
-                text(g, font, "9 emeralds", x + 17, y + 149, TEAL);
+                    String leftTxt = "1 " + highLbl.toLowerCase(java.util.Locale.ROOT);
+                    String rightTxt = amount(highTierRatio) + " " + lowLbl.toLowerCase(java.util.Locale.ROOT);
+                    int pillW = Math.min(w - 28, Math.max(158, 56 + font.width(leftTxt) + font.width(rightTxt)));
+                    int px0 = x - pillW / 2;
+                    round(g, px0, y + 144, pillW, 17, CREAM_LO);
+                    g.renderItem(Client.itemIcon(highTierItem, Items.EMERALD_BLOCK), px0 + 6, y + 144);
+                    text(g, font, leftTxt, px0 + 25, y + 149, TEXT);
+                    int eqX = px0 + 29 + font.width(leftTxt) + 4;
+                    center(g, "=", eqX, y + 149, TEXT_SOFT);
+                    g.renderItem(Client.itemIcon(lowTierItem, Items.EMERALD), eqX + 7, y + 144);
+                    text(g, font, rightTxt, eqX + 25, y + 149, TEAL);
+                } else {
+                    button(g, x - 60, y + 119, 120, font.plainSubstrByWidth(lowLbl, 110), saved > 0, mx, my);
+                }
             } else if (tab == 2) {
                 center(g, "Import a house", x, y + 21, TEXT);
-                center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 35, TEXT_SOFT);
+                center(g, "NBT â€¢ SCHEM â€¢ SCHEMATIC â€¢ LITEMATIC", x, y + 35, TEXT_SOFT);
                 round(g, x - 130, y + 50, 260, 35, TEAL);
                 importLimit(g, x, y + 56, "Maximum file size", FILE_LIMIT);
                 importLimit(
@@ -657,7 +765,7 @@ final class BookScreen extends Screen {
                         y + 70,
                         "Maximum structure volume",
                         amount(rules[6]) + " block spaces");
-                center(g, "Width × height × length • Includes air", x, y + 91, TEAL);
+                center(g, "Width Ã— height Ã— length â€¢ Includes air", x, y + 91, TEAL);
                 well(g, x - 130, y + 106, 260, 19, CREAM_LO);
                 center(
                         g,
@@ -682,7 +790,7 @@ final class BookScreen extends Screen {
                         moderate
                                 ? "Shared with everyone"
                                 : Policy.MODES[rules[4]]
-                                        + " • Your imports • "
+                                        + " â€¢ Your imports â€¢ "
                                         + used
                                         + " of "
                                         + rules[5],
@@ -697,10 +805,17 @@ final class BookScreen extends Screen {
                         status.startsWith("Submitted") ? TEAL : RED_LO);
             } else if (tab == 3) {
                 center(g, "Server prices", x, y + 43, TEXT);
-                center(g, "Automatic prices • currently " + percent + "%", x, y + 59, TEAL);
+                center(g, "Automatic prices â€¢ currently " + percent + "%", x, y + 59, TEAL);
                 button(g, x - 99, y + 77, 56, "- 5%", draft > 25, mx, my);
                 button(g, x + 43, y + 77, 56, "+ 5%", draft < 200, mx, my);
-                center(g, draft + "%", x, y + 83, TEXT);
+                boolean overPct = mx >= x - 39 && mx < x + 39 && my >= y + 77 && my < y + 97;
+                sounds.control(x - 39, y + 77, 78, 20, false);
+                if (editingPercent) {
+                    SettingsPanel.drawInlineEditor(g, x - 39, y + 77, 78, x, percentField);
+                } else {
+                    if (overPct) round(g, x - 38, y + 79, 76, 16, CREAM_LO);
+                    center(g, draft + "%", x, y + 83, TEXT);
+                }
                 if (fixedCount > 0)
                     center(
                             g,
@@ -774,24 +889,30 @@ final class BookScreen extends Screen {
                 }
                 String dim =
                         m.getInt("w")
-                                + "×"
+                                + "Ã—"
                                 + m.getInt("h")
-                                + "×"
+                                + "Ã—"
                                 + m.getInt("l")
                                 + "  "
                                 + amount(m.getInt("count"))
                                 + " blocks";
                 if (font.width(dim) > split - 22) dim = dim.replace(" blocks", "");
                 text(g, font, dim, 14, y + 16, active ? CREAM : TEXT_SOFT);
-                gem(g, 14, y + 28);
+                currencyIcon(g, currencyIcon, 14, y + 28);
+                String priceStr =
+                        m.contains("formattedPrice")
+                                ? m.getString("formattedPrice")
+                                : amount(m.getLong("price"));
                 text(
                         g,
                         font,
-                        amount(m.getInt("price"))
-                                + "  •  "
-                                + (tab == 4
-                                        ? (m.getBoolean("fixed") ? "Fixed" : "Auto")
-                                        : m.getString("tier")),
+                        font.plainSubstrByWidth(
+                                priceStr
+                                        + "  â€¢  "
+                                        + (tab == 4
+                                                ? (m.getBoolean("fixed") ? "Fixed" : "Auto")
+                                                : m.getString("tier")),
+                                split - 30),
                         23,
                         y + 27,
                         active ? GOLD_HI : TEAL);
@@ -831,13 +952,13 @@ final class BookScreen extends Screen {
                 String label = author.startsWith("Generated by ") ? author : "By " + author;
                 int limit = w - split - 41;
                 if (font.width(label) > limit)
-                    label = font.plainSubstrByWidth(label, limit - font.width("…")) + "…";
+                    label = font.plainSubstrByWidth(label, limit - font.width("â€¦")) + "â€¦";
                 int span = font.width(label) / 2 + 6;
                 round(g, mid - span, 40, span * 2, 13, TEAL);
                 center(g, label, mid, 43, CREAM_HI);
             }
             var model = models.get(house().getString("id"));
-            if (model == null) center(g, "Loading…", mid, h / 2, TEAL);
+            if (model == null) center(g, "Loadingâ€¦", mid, h / 2, TEAL);
             else {
                 g.enableScissor(left + split + 10, top + 38 + inset, left + w - 13, top + h - 59);
                 drawModel(g, model, mid, (h - 22 + inset) / 2, inset);
@@ -849,7 +970,7 @@ final class BookScreen extends Screen {
                         && my >= 36
                         && my < h - 58) {
                     String hint =
-                            w - split > 195 ? "Drag to turn • Scroll to zoom" : "Drag • Scroll";
+                            w - split > 195 ? "Drag to turn â€¢ Scroll to zoom" : "Drag â€¢ Scroll";
                     int span = font.width(hint) / 2 + 5;
                     g.pose().pushPose();
                     g.pose().translate(0, 0, 450);
@@ -868,7 +989,7 @@ final class BookScreen extends Screen {
                                 ? (tab == 7 ? "Decline submission?" : "Archive this import?")
                                 : "From " + house().getString("uploader");
                 if (!confirm && house().getInt("replaced") > 0)
-                    prompt += " • " + house().getInt("replaced") + " skipped";
+                    prompt += " â€¢ " + house().getInt("replaced") + " skipped";
                 center(
                         g,
                         font.plainSubstrByWidth(prompt, w - split - 24),
@@ -903,8 +1024,8 @@ final class BookScreen extends Screen {
                     n > 0
                             ? n + " blocks skipped"
                             : (rules[7] == 1 && mc.player.isCreative())
-                                    ? "Creative • free"
-                                    : "Available  " + amount(bank + cash),
+                                    ? "Creative â€¢ free"
+                                    : formattedAvailable,
                     mid,
                     h - 51,
                     n > 0 ? RED_LO : TEAL);
@@ -913,7 +1034,7 @@ final class BookScreen extends Screen {
                     split + 10,
                     h - 36,
                     w - split - 23,
-                    model == null ? "Loading…" : canBuy() ? "Position house" : "Need more emeralds",
+                    model == null ? "Loadingâ€¦" : canBuy() ? "Position house" : insufficientText,
                     canBuy(),
                     mx,
                     my);
@@ -988,12 +1109,18 @@ final class BookScreen extends Screen {
             angle = 32;
             return true;
         }
-        if (button != 0 || x < 0 || x >= w || y < 0 || y >= h) return false;
+        if (button != 0 || x < 0 || x >= w || y < 0 || y >= h) {
+            if (tab == 6) settings.commitEdit();
+            if (tab == 3) commitPercentEdit();
+            return false;
+        }
         sounds.click(x, y);
         px = x;
         py = y;
         pressed = net.minecraft.Util.getMillis();
         if (y < 30) {
+            if (tab == 6) settings.commitEdit();
+            if (tab == 3) commitPercentEdit();
             int slot = (int) (x - 49) / 51;
             if (x >= 49 && slot < tabs().length && y >= 6 && y < 26) page(tabs()[slot]);
         } else if (tab == 6) {
@@ -1048,6 +1175,12 @@ final class BookScreen extends Screen {
             y -= (h - 176) / 2;
             if (tab == 3 && canPrice) {
                 double dx = x - w / 2;
+                if (y >= 77 && y < 97 && dx >= -39 && dx < 39) {
+                    if (editingPercent) SettingsPanel.positionCaret(percentField, w / 2, (int) x);
+                    else startPercentEdit();
+                    return true;
+                }
+                commitPercentEdit();
                 if (y >= 77 && y < 97 && Math.abs(dx) >= 43 && Math.abs(dx) < 99)
                     draft = net.minecraft.util.Mth.clamp(draft + (dx > 0 ? 5 : -5), 25, 200);
                 if (y >= 125 && y < 145) {
@@ -1063,11 +1196,19 @@ final class BookScreen extends Screen {
                 }
             }
             if (tab == 1) {
+                boolean legacy = !usesBank && legacyBank > 0;
+                long saved = legacy ? legacyBank : bank;
+                boolean hasHigh = !highTierItem.isEmpty() && highTierRatio > 1;
                 double dx = x - w / 2;
-                if (dx >= -100 && dx < 100 && y >= 69 && y < 89 && cash > 0) request("deposit", "");
+                if (!legacy && dx >= -100 && dx < 100 && y >= 69 && y < 89 && cash > 0)
+                    request("deposit", "");
                 if (y >= 119 && y < 139) {
-                    if (dx >= -100 && dx < -3 && bank > 0) request("emeralds", "");
-                    if (dx >= 3 && dx < 100 && bank >= 9) request("blocks", "");
+                    if (hasHigh) {
+                        if (dx >= -100 && dx < -3 && saved > 0) request("emeralds", "");
+                        if (dx >= 3 && dx < 100 && saved >= highTierRatio) request("blocks", "");
+                    } else if (dx >= -60 && dx < 60 && saved > 0) {
+                        request("emeralds", "");
+                    }
                 }
             }
             if (tab == 2

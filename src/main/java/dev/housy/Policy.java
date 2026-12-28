@@ -44,11 +44,15 @@ final class Policy {
     }
 
     static int[] tabs(boolean canImport, boolean admin, boolean moderate) {
+        return tabs(canImport, admin, moderate, true);
+    }
+
+    static int[] tabs(boolean canImport, boolean admin, boolean moderate, boolean showBank) {
         return java.util.stream.IntStream.of(0, 1, 2, 5, 6)
                 .filter(
                         i ->
                                 i == 0
-                                        || i == 1
+                                        || i == 1 && showBank
                                         || i == 2 && canImport
                                         || i == 5 && admin
                                         || i == 6 && moderate)
@@ -56,6 +60,9 @@ final class Policy {
     }
 
     private static int[] pending;
+    static String pendingCurrency;
+    static Double pendingRate;
+    static Boolean pendingAutoRate;
     private static int ticks;
 
     static int get(int i) {
@@ -75,32 +82,75 @@ final class Policy {
     }
 
     static boolean save(ServerPlayer p, int[] data) {
+        return save(p, data, null, -1, null);
+    }
+
+    static boolean save(
+            ServerPlayer p,
+            int[] data,
+            String currencySetting,
+            double currencyRate,
+            Boolean autoRate) {
         if (!Imports.allowed(p) || data.length != KEYS.length) return false;
         for (int i = 0; i < data.length; i++)
             if (data[i] < MIN[i]
                     || data[i] > MAX[i]
                     || (data[i] == 5 && i < 4 && p.serverLevel().getServer().isDedicatedServer()))
                 return false;
+        if (currencySetting != null && !CurrencyManager.isValidSetting(currencySetting)) return false;
+        if (currencyRate >= 0
+                && (Double.isNaN(currencyRate) || currencyRate < 0.01 || currencyRate > 100000.0))
+            return false;
         // Apply immediately, coalesce rapid edits before Forge autosaves the TOML.
         pending = data.clone();
+        boolean repriced = false;
+        if (currencySetting != null && CurrencyManager.CURRENCY != null) {
+            pendingCurrency = currencySetting;
+            repriced = true;
+        }
+        if (currencyRate >= 0 && CurrencyManager.CURRENCY_RATE != null) {
+            pendingRate = currencyRate;
+            repriced = true;
+        }
+        if (autoRate != null && CurrencyManager.AUTO_RATE != null) {
+            pendingAutoRate = autoRate;
+            repriced = true;
+        }
         ticks = 10;
+        if (repriced) Catalogue.repriceAll();
         return true;
     }
 
     static void tick() {
-        if (pending != null && --ticks <= 0) flush();
+        if ((pending != null || pendingCurrency != null || pendingRate != null || pendingAutoRate != null)
+                && --ticks <= 0) flush();
     }
 
     static void flush() {
-        if (pending == null) return;
+        if (pending == null && pendingCurrency == null && pendingRate == null && pendingAutoRate == null)
+            return;
         var rules = new java.util.HashMap<String, Object>();
-        for (int i = 0; i < pending.length; i++)
-            if (values[i].get() != pending[i]) rules.put(KEYS[i], pending[i]);
-        if (!rules.isEmpty()) {
+        if (pending != null) {
+            for (int i = 0; i < pending.length; i++)
+                if (values[i].get() != pending[i]) rules.put(KEYS[i], pending[i]);
+        }
+        if (pendingCurrency != null && CurrencyManager.CURRENCY != null)
+            rules.put("currency", pendingCurrency);
+        if (pendingRate != null && CurrencyManager.CURRENCY_RATE != null)
+            rules.put("currencyRate", pendingRate);
+        if (pendingAutoRate != null && CurrencyManager.AUTO_RATE != null)
+            rules.put("autoRate", pendingAutoRate);
+        if (!rules.isEmpty() && serverConfig != null) {
             serverConfig.getConfigData().valueMap().putAll(rules);
             for (var value : values) value.clearCache();
+            if (CurrencyManager.CURRENCY != null) CurrencyManager.CURRENCY.clearCache();
+            if (CurrencyManager.CURRENCY_RATE != null) CurrencyManager.CURRENCY_RATE.clearCache();
+            if (CurrencyManager.AUTO_RATE != null) CurrencyManager.AUTO_RATE.clearCache();
         }
         pending = null;
+        pendingCurrency = null;
+        pendingRate = null;
+        pendingAutoRate = null;
     }
 
     static void describe(ServerPlayer p, CompoundTag t) {
@@ -112,5 +162,6 @@ final class Policy {
         t.putBoolean("dedicated", p.serverLevel().getServer().isDedicatedServer());
         t.putInt("used", Imports.used(p));
         t.putIntArray("rules", java.util.stream.IntStream.range(0, values.length).map(Policy::get).toArray());
+        CurrencyManager.describe(p, t);
     }
 }
