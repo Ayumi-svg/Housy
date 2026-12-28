@@ -1,5 +1,6 @@
 package dev.housy;
 
+import io.github.lightman314.lightmanscurrency.api.capability.money.IMoneyHandler;
 import io.github.lightman314.lightmanscurrency.api.money.MoneyAPI;
 import io.github.lightman314.lightmanscurrency.api.money.coins.CoinAPI;
 import io.github.lightman314.lightmanscurrency.api.money.value.MoneyValue;
@@ -39,9 +40,7 @@ final class LightmansCurrency implements Currency {
         return false;
     }
 
-    @Override
-    public long bankBalance(Player p) {
-        IMoneyHolder handler = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
+    private static long coinValue(IMoneyHandler handler) {
         if (handler == null) return 0L;
         for (MoneyValue value : handler.getStoredMoney().allValues()) {
             if (value instanceof CoinValue cv && CoinAPI.MAIN_CHAIN.equals(cv.getChain())) {
@@ -52,6 +51,15 @@ final class LightmansCurrency implements Currency {
     }
 
     @Override
+    public long bankBalance(Player p) {
+        IMoneyHolder wallet = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
+        IMoneyHandler inv = MoneyAPI.getApi().GetContainersMoneyHandler(p.getInventory(), p);
+        long walletBal = coinValue(wallet);
+        long invBal = coinValue(inv);
+        return walletBal > Long.MAX_VALUE - invBal ? Long.MAX_VALUE : walletBal + invBal;
+    }
+
+    @Override
     public long carriedBalance(Player p) {
         return 0L;
     }
@@ -59,22 +67,54 @@ final class LightmansCurrency implements Currency {
     @Override
     public boolean pay(Player p, long amount) {
         if (amount <= 0) return false;
-        IMoneyHolder handler = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
-        if (handler == null) return false;
-        MoneyValue cost = CoinValue.fromNumber(CoinAPI.MAIN_CHAIN, amount);
-        if (cost.isEmpty()) return false;
-        if (!handler.extractMoney(cost, true).isEmpty()) return false;
-        return handler.extractMoney(cost, false).isEmpty();
+        IMoneyHolder wallet = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
+        IMoneyHandler inv = MoneyAPI.getApi().GetContainersMoneyHandler(p.getInventory(), p);
+        long walletBal = coinValue(wallet);
+        long invBal = coinValue(inv);
+        long total = walletBal > Long.MAX_VALUE - invBal ? Long.MAX_VALUE : walletBal + invBal;
+        if (total < amount) return false;
+        long fromWallet = Math.min(walletBal, amount);
+        long fromInv = amount - fromWallet;
+        MoneyValue walletCost =
+                fromWallet > 0 ? CoinValue.fromNumber(CoinAPI.MAIN_CHAIN, fromWallet) : MoneyValue.empty();
+        MoneyValue invCost =
+                fromInv > 0 ? CoinValue.fromNumber(CoinAPI.MAIN_CHAIN, fromInv) : MoneyValue.empty();
+        if (fromWallet > 0
+                && (wallet == null
+                        || walletCost.isEmpty()
+                        || !wallet.extractMoney(walletCost, true).isEmpty())) return false;
+        if (fromInv > 0
+                && (inv == null
+                        || invCost.isEmpty()
+                        || !inv.extractMoney(invCost, true).isEmpty())) return false;
+        if (fromWallet > 0 && !wallet.extractMoney(walletCost, false).isEmpty()) return false;
+        if (fromInv > 0) {
+            if (!inv.extractMoney(invCost, false).isEmpty()) {
+                if (fromWallet > 0) wallet.insertMoney(walletCost, false);
+                return false;
+            }
+            p.getInventory().setChanged();
+            p.inventoryMenu.broadcastChanges();
+        }
+        return true;
     }
 
     @Override
     public boolean refund(Player p, long amount) {
         if (amount <= 0) return true;
-        IMoneyHolder handler = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
-        if (handler == null) return false;
         MoneyValue val = CoinValue.fromNumber(CoinAPI.MAIN_CHAIN, amount);
         if (val.isEmpty()) return true;
-        return handler.insertMoney(val, false).isEmpty();
+        MoneyValue remaining = val;
+        IMoneyHolder wallet = MoneyAPI.getApi().GetPlayersMoneyHandler(p);
+        if (wallet != null) remaining = wallet.insertMoney(remaining, false);
+        if (remaining.isEmpty()) return true;
+        IMoneyHandler inv = MoneyAPI.getApi().GetContainersMoneyHandler(p.getInventory(), p);
+        if (inv != null) {
+            remaining = inv.insertMoney(remaining, false);
+            p.getInventory().setChanged();
+            p.inventoryMenu.broadcastChanges();
+        }
+        return remaining.isEmpty();
     }
 
     @Override

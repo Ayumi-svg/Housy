@@ -2,15 +2,43 @@ package dev.housy;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 import tallestred.numismaticoverhaul.cap.CurrencyHolder;
 import tallestred.numismaticoverhaul.init.ItemInit;
 
+import java.util.ArrayList;
 import java.util.Locale;
 
 final class NumismaticOverhaulCurrency implements Currency {
     private static final long GOLD = 10_000L;
     private static final long SILVER = 100L;
+
+    private final ItemCoinCurrency inventoryCoins;
+
+    NumismaticOverhaulCurrency() {
+        var denoms = new ArrayList<ItemCoinCurrency.Denomination>();
+        addCoin(denoms, ItemInit.BRONZE_COIN.get(), 1L, "Bronze");
+        addCoin(denoms, ItemInit.SILVER_COIN.get(), SILVER, "Silver");
+        addCoin(denoms, ItemInit.GOLD_COIN.get(), GOLD, "Gold");
+        this.inventoryCoins =
+                new ItemCoinCurrency(
+                        "numismaticoverhaul",
+                        "Numismatic Overhaul",
+                        "coins",
+                        "numismaticoverhaul:gold_coin",
+                        10.0,
+                        denoms,
+                        null,
+                        null);
+    }
+
+    private static void addCoin(
+            ArrayList<ItemCoinCurrency.Denomination> list, Item item, long val, String label) {
+        if (item != null && item != Items.AIR)
+            list.add(new ItemCoinCurrency.Denomination(item, val, true, label));
+    }
 
     @Override
     public String id() {
@@ -54,7 +82,9 @@ final class NumismaticOverhaulCurrency implements Currency {
 
     @Override
     public long bankBalance(Player p) {
-        return Math.max(0L, CurrencyHolder.getValue(p));
+        long purse = Math.max(0L, CurrencyHolder.getValue(p));
+        long inv = inventoryCoins.carriedBalance(p);
+        return purse > Long.MAX_VALUE - inv ? Long.MAX_VALUE : purse + inv;
     }
 
     @Override
@@ -65,9 +95,21 @@ final class NumismaticOverhaulCurrency implements Currency {
     @Override
     public boolean pay(Player p, long amount) {
         if (amount <= 0) return false;
-        long bal = CurrencyHolder.getValue(p);
-        if (bal < amount) return false;
-        CurrencyHolder.setValue(p, bal - amount);
+        long purse = Math.max(0L, CurrencyHolder.getValue(p));
+        long inv = inventoryCoins.carriedBalance(p);
+        long total = purse > Long.MAX_VALUE - inv ? Long.MAX_VALUE : purse + inv;
+        if (total < amount) return false;
+        long fromPurse = Math.min(purse, amount);
+        long fromInv = amount - fromPurse;
+        if (fromInv > 0) {
+            long overflow = inventoryCoins.takeInventoryOnly(p, fromInv);
+            if (overflow < 0) return false;
+            long nextPurse = purse - fromPurse;
+            CurrencyHolder.setValue(
+                    p, nextPurse > Long.MAX_VALUE - overflow ? Long.MAX_VALUE : nextPurse + overflow);
+        } else {
+            CurrencyHolder.setValue(p, purse - fromPurse);
+        }
         return true;
     }
 

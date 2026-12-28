@@ -139,7 +139,7 @@ final class BuildReview {
         long cost = info.getLong("cost");
         String currencyId = info.contains("currency") ? info.getString("currency") : "emeralds";
         Currency target = CurrencyManager.byId(currencyId);
-        long bank = p.getData(Housy.BANK.get());
+        long bank = CurrencyManager.bankBalance(p, currencyId);
         if (cost < 0 || ((target == null || target.usesHousyBank()) && bank > Long.MAX_VALUE - cost))
             return "Make room in your bank";
         var palette = journal.getList("palette", 10);
@@ -191,7 +191,9 @@ final class BuildReview {
             else if (target == null)
                 p.sendSystemMessage(
                         net.minecraft.network.chat.Component.literal(
-                                "Housy • Original currency unavailable; refunded to Housy bank."));
+                                "Housy • Original currency unavailable; saved in "
+                                        + currencyId
+                                        + " bank."));
         }
         return null;
     }

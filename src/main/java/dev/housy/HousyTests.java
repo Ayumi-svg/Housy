@@ -1041,16 +1041,57 @@ public class HousyTests {
         h.assertTrue(!custom.pay(p, 91L) && custom.carriedBalance(p) == 90L, "Rollback failed");
         h.assertTrue(custom.pay(p, 50L), "Payment of 50 failed");
         h.assertTrue(
-                custom.carriedBalance(p) == 40L && p.getData(Housy.BANK.get()) == 0L,
+                custom.carriedBalance(p) == 40L && custom.bankBalance(p) == 0L,
                 "Expected 40 change in inventory, got " + custom.carriedBalance(p));
         custom.depositAll(p);
         h.assertTrue(
-                custom.carriedBalance(p) == 0L && p.getData(Housy.BANK.get()) == 40L,
-                "Deposit all failed");
+                custom.carriedBalance(p) == 0L
+                        && custom.bankBalance(p) == 40L
+                        && CurrencyManager.emeralds().bankBalance(p) == 0L,
+                "Deposit all failed or leaked into emerald bank");
         custom.withdraw(p, false);
         h.assertTrue(
-                custom.carriedBalance(p) == 40L && p.getData(Housy.BANK.get()) == 0L,
+                custom.carriedBalance(p) == 40L && custom.bankBalance(p) == 0L,
                 "Withdraw low failed");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void perCurrencyBankIsolation(GameTestHelper h) {
+        var p = player(h);
+        var copper = new ItemCoinCurrency.Denomination(Items.COPPER_INGOT, 1L, true, "Copper");
+        var custom =
+                new ItemCoinCurrency(
+                        "custom",
+                        "Custom",
+                        "coins",
+                        "minecraft:copper_ingot",
+                        1.0,
+                        java.util.List.of(copper),
+                        copper,
+                        null);
+        // Deposit 64 copper ingots under custom currency
+        p.getInventory().setItem(0, new ItemStack(Items.COPPER_INGOT, 64));
+        custom.depositAll(p);
+        h.assertTrue(custom.bankBalance(p) == 64L, "Custom bank should be 64");
+        // Emerald bank must remain 0 (no unconverted carryover)
+        h.assertTrue(
+                CurrencyManager.emeralds().bankBalance(p) == 0L,
+                "Emerald bank leaked custom balance: " + CurrencyManager.emeralds().bankBalance(p));
+        // Depositing emeralds stays separate from custom bank
+        p.getInventory().setItem(1, new ItemStack(Items.EMERALD, 10));
+        CurrencyManager.emeralds().depositAll(p);
+        h.assertTrue(
+                CurrencyManager.emeralds().bankBalance(p) == 10L && custom.bankBalance(p) == 64L,
+                "Per-currency balances should stay independent");
+        // Unavailable currency refund must not credit emeralds unconverted
+        h.assertTrue(
+                CurrencyManager.refund(p, "removed_mod_currency", 5000L),
+                "Unavailable currency refund should succeed");
+        h.assertTrue(
+                CurrencyManager.emeralds().bankBalance(p) == 10L
+                        && CurrencyManager.bankBalance(p, "removed_mod_currency") == 5000L,
+                "Unavailable refund leaked into emeralds");
         h.succeed();
     }
 
