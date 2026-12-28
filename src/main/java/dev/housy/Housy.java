@@ -80,6 +80,14 @@ public class Housy {
                                     .serialize(Codec.LONG)
                                     .copyOnDeath()
                                     .build());
+    static final Supplier<AttachmentType<CompoundTag>> BANKS =
+            TYPES.register(
+                    "banks",
+                    () ->
+                            AttachmentType.builder(() -> new CompoundTag())
+                                    .serialize(CompoundTag.CODEC)
+                                    .copyOnDeath()
+                                    .build());
     static final Supplier<AttachmentType<Set<String>>> FAVORITES =
             TYPES.register(
                     "favorites",

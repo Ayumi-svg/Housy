@@ -190,14 +190,36 @@ final class CurrencyManager {
         return "auto".equals(id) || providers.containsKey(id);
     }
 
+    static long bankBalance(net.minecraft.world.entity.player.Player p, String currencyId) {
+        if (currencyId == null || currencyId.isEmpty() || "emeralds".equals(currencyId)) {
+            return Math.max(0L, p.getData(Housy.BANK.get()));
+        }
+        return Math.max(0L, p.getData(Housy.BANKS.get()).getLong(currencyId));
+    }
+
+    static void setBankBalance(
+            net.minecraft.world.entity.player.Player p, String currencyId, long value) {
+        long clamped = Math.max(0L, value);
+        if (currencyId == null || currencyId.isEmpty() || "emeralds".equals(currencyId)) {
+            p.setData(Housy.BANK.get(), clamped);
+            return;
+        }
+        var copy = p.getData(Housy.BANKS.get()).copy();
+        if (clamped == 0L) copy.remove(currencyId);
+        else copy.putLong(currencyId, clamped);
+        p.setData(Housy.BANKS.get(), copy);
+    }
+
     static boolean refund(ServerPlayer p, String currencyId, long amount) {
         if (amount <= 0) return true;
-        Currency target = byId(currencyId);
+        String key = (currencyId == null || currencyId.isEmpty()) ? "emeralds" : currencyId;
+        Currency target = byId(key);
         if (target != null && target.refund(p, amount)) return true;
-        // Safe fallback if mod was removed or account full: credit Housy.BANK
-        long bank = p.getData(Housy.BANK.get());
+        // Safe fallback if mod was removed or account full: store under the original currency ID
+        // (never credit unconverted into another currency's bank).
+        long bank = bankBalance(p, key);
         if (bank <= Long.MAX_VALUE - amount) {
-            p.setData(Housy.BANK.get(), bank + amount);
+            setBankBalance(p, key, bank + amount);
             return true;
         }
         return false;
@@ -206,7 +228,7 @@ final class CurrencyManager {
     static void describe(ServerPlayer p, CompoundTag tag) {
         Currency c = active();
         boolean usesBank = c.usesHousyBank();
-        long legacyBank = usesBank ? 0L : p.getData(Housy.BANK.get());
+        long legacyBank = usesBank ? 0L : bankBalance(p, "emeralds");
         long bankBal = c.bankBalance(p);
         long carriedBal = c.carriedBalance(p);
         tag.putString("currencyId", c.id());

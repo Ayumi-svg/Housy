@@ -41,6 +41,13 @@ neoForge {
             gameDirectory = project.file('build/gametest-run')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'housy'
         }
+        gameTestModsServer {
+            type = 'gameTestServer'
+            gameDirectory = project.file('build/gametest-mods-run')
+            systemProperty 'neoforge.enabledGameTestNamespaces', 'housy'
+            systemProperty 'log4j.configurationFile',
+                    layout.buildDirectory.file('moddev/clientLog4j2.xml').get().asFile.toURI().toString()
+        }
         client {
             client()
             systemProperty 'log4j.configurationFile',

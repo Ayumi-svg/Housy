@@ -88,7 +88,7 @@ class ItemCoinCurrency implements Currency {
 
     @Override
     public long bankBalance(Player p) {
-        return p.getData(Housy.BANK.get());
+        return CurrencyManager.bankBalance(p, id);
     }
 
     @Override
@@ -104,9 +104,9 @@ class ItemCoinCurrency implements Currency {
     @Override
     public boolean refund(Player p, long amount) {
         if (amount <= 0) return true;
-        long bank = p.getData(Housy.BANK.get());
+        long bank = CurrencyManager.bankBalance(p, id);
         if (bank > Long.MAX_VALUE - amount) return false;
-        p.setData(Housy.BANK.get(), bank + amount);
+        CurrencyManager.setBankBalance(p, id, bank + amount);
         return true;
     }
 
@@ -153,6 +153,14 @@ class ItemCoinCurrency implements Currency {
         return new ItemStack(d.item()).getHoverName().getString();
     }
 
+    List<Denomination> denominations() {
+        return denominations;
+    }
+
+    List<Denomination> primaryDescending() {
+        return primaryDescending;
+    }
+
     long valueOf(ItemStack s) {
         if (s.isEmpty()) return 0L;
         return values.getOrDefault(s.getItem(), 0L);
@@ -178,7 +186,7 @@ class ItemCoinCurrency implements Currency {
         Session(Player p, boolean useBank) {
             this.player = p;
             this.useBank = useBank;
-            this.balance = useBank ? p.getData(Housy.BANK.get()) : 0L;
+            this.balance = useBank ? CurrencyManager.bankBalance(p, id) : 0L;
             for (int i = 0; i < p.getInventory().getContainerSize(); i++)
                 slots.add(p.getInventory().getItem(i).copy());
         }
@@ -341,7 +349,7 @@ class ItemCoinCurrency implements Currency {
         }
 
         void commit() {
-            if (useBank) player.setData(Housy.BANK.get(), balance);
+            if (useBank) CurrencyManager.setBankBalance(player, id, balance);
             commitInventoryOnly();
         }
     }
