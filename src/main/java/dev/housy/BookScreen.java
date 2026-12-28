@@ -151,7 +151,7 @@ final class BookScreen extends Screen {
         star(g, x - 59, y + 3, true);
         center(
                 g,
-                (naming ? "Rename" : "Prices") + " â€¢ " + SettingsPanel.LEVEL[rules[naming ? 1 : 2]],
+                (naming ? "Rename" : "Prices") + " • " + SettingsPanel.LEVEL[rules[naming ? 1 : 2]],
                 x + 5,
                 y + 3,
                 CREAM_HI);
@@ -178,7 +178,7 @@ final class BookScreen extends Screen {
                 font.plainSubstrByWidth(
                         naming
                                 ? "Catalogue name"
-                                : "Auto  â€¢  "
+                                : "Auto  •  "
                                         + (m.contains("formattedAuto")
                                                 ? m.getString("formattedAuto")
                                                 : amount(m.getLong("automatic"))),
@@ -483,7 +483,7 @@ final class BookScreen extends Screen {
     private static final String FILE_LIMIT = (Imports.LIMIT >> 20) + " MiB";
 
     private void importLimit(GuiGraphics g, int x, int y, String label, String value) {
-        String prefix = label + " â€¢ ";
+        String prefix = label + " • ";
         int width = font.width(prefix) + font.width(value);
         var pose = g.pose();
         pose.pushPose();
@@ -540,7 +540,7 @@ final class BookScreen extends Screen {
                         .replaceAll("[^a-z0-9_-]+", "_")
                         .replaceFirst("^[-_]+", "");
         if (key.isEmpty() || key.length() > 80) {
-            status = "Rename with 1â€“80 letters or digits.";
+            status = "Rename with 1–80 letters or digits.";
             return;
         }
         try (var in = java.nio.file.Files.newInputStream(file)) {
@@ -550,7 +550,7 @@ final class BookScreen extends Screen {
                 return;
             }
             sending = true;
-            status = "Importingâ€¦";
+            status = "Importing…";
             for (int i = 0; i < bytes.length; i += Imports.CHUNK) {
                 int end = Math.min(bytes.length, i + Imports.CHUNK);
                 var t = new CompoundTag();
@@ -692,7 +692,7 @@ final class BookScreen extends Screen {
                                 case 4 -> "Edit houses";
                                 case 3 -> "Server prices";
                                 case 7 ->
-                                        "Review submissions â€¢ "
+                                        "Review submissions • "
                                                 + Client.houses.stream()
                                                         .filter(
                                                                 v ->
@@ -713,7 +713,7 @@ final class BookScreen extends Screen {
                         g,
                         legacy
                                 ? formattedSaved + " saved"
-                                : formattedSaved + " saved  â€¢  " + formattedCarried + " carried",
+                                : formattedSaved + " saved  •  " + formattedCarried + " carried",
                         x,
                         y + 54,
                         TEAL);
@@ -756,7 +756,7 @@ final class BookScreen extends Screen {
                 }
             } else if (tab == 2) {
                 center(g, "Import a house", x, y + 21, TEXT);
-                center(g, "NBT â€¢ SCHEM â€¢ SCHEMATIC â€¢ LITEMATIC", x, y + 35, TEXT_SOFT);
+                center(g, "NBT • SCHEM • SCHEMATIC • LITEMATIC", x, y + 35, TEXT_SOFT);
                 round(g, x - 130, y + 50, 260, 35, TEAL);
                 importLimit(g, x, y + 56, "Maximum file size", FILE_LIMIT);
                 importLimit(
@@ -765,7 +765,7 @@ final class BookScreen extends Screen {
                         y + 70,
                         "Maximum structure volume",
                         amount(rules[6]) + " block spaces");
-                center(g, "Width Ã— height Ã— length â€¢ Includes air", x, y + 91, TEAL);
+                center(g, "Width × height × length • Includes air", x, y + 91, TEAL);
                 well(g, x - 130, y + 106, 260, 19, CREAM_LO);
                 center(
                         g,
@@ -790,7 +790,7 @@ final class BookScreen extends Screen {
                         moderate
                                 ? "Shared with everyone"
                                 : Policy.MODES[rules[4]]
-                                        + " â€¢ Your imports â€¢ "
+                                        + " • Your imports • "
                                         + used
                                         + " of "
                                         + rules[5],
@@ -805,7 +805,7 @@ final class BookScreen extends Screen {
                         status.startsWith("Submitted") ? TEAL : RED_LO);
             } else if (tab == 3) {
                 center(g, "Server prices", x, y + 43, TEXT);
-                center(g, "Automatic prices â€¢ currently " + percent + "%", x, y + 59, TEAL);
+                center(g, "Automatic prices • currently " + percent + "%", x, y + 59, TEAL);
                 button(g, x - 99, y + 77, 56, "- 5%", draft > 25, mx, my);
                 button(g, x + 43, y + 77, 56, "+ 5%", draft < 200, mx, my);
                 boolean overPct = mx >= x - 39 && mx < x + 39 && my >= y + 77 && my < y + 97;
@@ -889,9 +889,9 @@ final class BookScreen extends Screen {
                 }
                 String dim =
                         m.getInt("w")
-                                + "Ã—"
+                                + "×"
                                 + m.getInt("h")
-                                + "Ã—"
+                                + "×"
                                 + m.getInt("l")
                                 + "  "
                                 + amount(m.getInt("count"))
@@ -908,7 +908,7 @@ final class BookScreen extends Screen {
                         font,
                         font.plainSubstrByWidth(
                                 priceStr
-                                        + "  â€¢  "
+                                        + "  •  "
                                         + (tab == 4
                                                 ? (m.getBoolean("fixed") ? "Fixed" : "Auto")
                                                 : m.getString("tier")),
@@ -952,13 +952,13 @@ final class BookScreen extends Screen {
                 String label = author.startsWith("Generated by ") ? author : "By " + author;
                 int limit = w - split - 41;
                 if (font.width(label) > limit)
-                    label = font.plainSubstrByWidth(label, limit - font.width("â€¦")) + "â€¦";
+                    label = font.plainSubstrByWidth(label, limit - font.width("…")) + "…";
                 int span = font.width(label) / 2 + 6;
                 round(g, mid - span, 40, span * 2, 13, TEAL);
                 center(g, label, mid, 43, CREAM_HI);
             }
             var model = models.get(house().getString("id"));
-            if (model == null) center(g, "Loadingâ€¦", mid, h / 2, TEAL);
+            if (model == null) center(g, "Loading…", mid, h / 2, TEAL);
             else {
                 g.enableScissor(left + split + 10, top + 38 + inset, left + w - 13, top + h - 59);
                 drawModel(g, model, mid, (h - 22 + inset) / 2, inset);
@@ -970,7 +970,7 @@ final class BookScreen extends Screen {
                         && my >= 36
                         && my < h - 58) {
                     String hint =
-                            w - split > 195 ? "Drag to turn â€¢ Scroll to zoom" : "Drag â€¢ Scroll";
+                            w - split > 195 ? "Drag to turn • Scroll to zoom" : "Drag • Scroll";
                     int span = font.width(hint) / 2 + 5;
                     g.pose().pushPose();
                     g.pose().translate(0, 0, 450);
@@ -989,7 +989,7 @@ final class BookScreen extends Screen {
                                 ? (tab == 7 ? "Decline submission?" : "Archive this import?")
                                 : "From " + house().getString("uploader");
                 if (!confirm && house().getInt("replaced") > 0)
-                    prompt += " â€¢ " + house().getInt("replaced") + " skipped";
+                    prompt += " • " + house().getInt("replaced") + " skipped";
                 center(
                         g,
                         font.plainSubstrByWidth(prompt, w - split - 24),
@@ -1024,7 +1024,7 @@ final class BookScreen extends Screen {
                     n > 0
                             ? n + " blocks skipped"
                             : (rules[7] == 1 && mc.player.isCreative())
-                                    ? "Creative â€¢ free"
+                                    ? "Creative • free"
                                     : formattedAvailable,
                     mid,
                     h - 51,
@@ -1034,7 +1034,7 @@ final class BookScreen extends Screen {
                     split + 10,
                     h - 36,
                     w - split - 23,
-                    model == null ? "Loadingâ€¦" : canBuy() ? "Position house" : insufficientText,
+                    model == null ? "Loading…" : canBuy() ? "Position house" : insufficientText,
                     canBuy(),
                     mx,
                     my);

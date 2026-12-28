@@ -3,9 +3,13 @@ plugins {
     id 'net.neoforged.moddev.legacyforge' version '2.0.150'
 }
 
-version = '1.9.0'
+version = '1.10.0'
 group = 'dev.housy'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
 
 repositories {
     maven {
@@ -22,9 +26,11 @@ repositories {
 
 configurations {
     liveModRuntime
+    clientPerfRuntime
 }
 
 def modLiveModRuntime = obfuscation.createRemappingConfiguration(configurations.liveModRuntime)
+def modClientPerfRuntime = obfuscation.createRemappingConfiguration(configurations.clientPerfRuntime)
 
 dependencies {
     compileOnly('maven.modrinth:lightmans-currency:CmqiNDe3') { transitive = false }
@@ -34,6 +40,8 @@ dependencies {
     compileOnly('maven.modrinth:cobbledollars:jwMDNaJ7') { transitive = false }
     compileOnly('maven.modrinth:dot-coin-mod:xawdvSWz') { transitive = false }
     compileOnly('maven.modrinth:coins-je:43uHCImb') { transitive = false }
+    // MC 1.20.1 ships icu4j 71.1 (needed by CobbleDollars 1.5.2 HUD); legacyForge otherwise resolves 61.1.
+    runtimeOnly 'com.ibm.icu:icu4j:71.1'
     add(modLiveModRuntime.name, 'maven.modrinth:lightmans-currency:CmqiNDe3') { transitive = false }
     add(modLiveModRuntime.name, 'maven.modrinth:numismatics:OYnlR0GB') { transitive = false }
     add(modLiveModRuntime.name, 'curse.maven:numismatic-overhaul-reforged-again-1294551:7263660') { transitive = false }
@@ -46,6 +54,9 @@ dependencies {
     add(modLiveModRuntime.name, 'maven.modrinth:create:8amzvn9x') { transitive = false }
     add(modLiveModRuntime.name, 'maven.modrinth:cobblemon:vm5zUZAg') { transitive = false }
     add(modLiveModRuntime.name, 'maven.modrinth:kotlin-for-forge:mgARHmaN') { transitive = false }
+    add(modClientPerfRuntime.name, 'maven.modrinth:embeddium:UTbfe5d1') { transitive = false }
+    add(modClientPerfRuntime.name, 'maven.modrinth:ferrite-core:DG5Fn9Sz') { transitive = false }
+    add(modClientPerfRuntime.name, 'maven.modrinth:modernfix:GFNpglP1') { transitive = false }
 }
 
 legacyForge {
@@ -73,8 +84,16 @@ tasks.register('syncGameTestMods', Sync) {
     from configurations.liveModRuntime
     into layout.buildDirectory.dir('gametest-mods-run/mods')
 }
+tasks.register('syncClientMods', Sync) {
+    from configurations.liveModRuntime
+    from configurations.clientPerfRuntime
+    into project.file('run/mods')
+}
 tasks.matching { it.name == 'runGameTestModsServer' }.configureEach {
     dependsOn tasks.named('syncGameTestMods')
+}
+tasks.matching { it.name == 'runClient' }.configureEach {
+    dependsOn tasks.named('syncClientMods')
 }
 
 tasks.named('jar') {

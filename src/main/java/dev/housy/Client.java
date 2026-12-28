@@ -127,6 +127,8 @@ public class Client {
         currencyRate = t.getDouble("currencyRate");
         configuredRate = t.getDouble("configuredRate");
         autoRate = t.getBoolean("autoRate");
+        if (t.contains("bank")) bank = t.getLong("bank");
+        if (t.contains("cash")) cash = t.getLong("cash");
         if (t.contains("currencyOptions", 9)) currencyOptions = t.getList("currencyOptions", 10);
     }
 

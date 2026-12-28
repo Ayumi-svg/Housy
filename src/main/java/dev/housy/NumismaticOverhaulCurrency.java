@@ -4,9 +4,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import tallestred.numismaticoverhaul.init.ItemInit;
+import tallestred.numismaticoverhaul.item.MoneyBagItem;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -131,11 +133,70 @@ final class NumismaticOverhaulCurrency implements Currency {
         }
     }
 
+    private static long bagValue(MoneyBagItem bag, ItemStack s) {
+        long v = Math.max(0L, bag.getValue(s));
+        if (v == 0L && s.getTag() != null && s.getTag().contains("Value")) {
+            v = Math.max(0L, s.getTag().getLong("Value"));
+        }
+        return v;
+    }
+
+    private static long moneyBagsTotal(Player p) {
+        if (!(ItemInit.MONEY_BAG.get() instanceof MoneyBagItem bag)) return 0L;
+        long total = 0L;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.isEmpty() && s.is(bag)) {
+                long v = bagValue(bag, s) * s.getCount();
+                total = total > Long.MAX_VALUE - v ? Long.MAX_VALUE : total + v;
+            }
+        }
+        return total;
+    }
+
+    private static long takeFromMoneyBags(Player p, long need) {
+        if (need <= 0) return 0L;
+        if (!(ItemInit.MONEY_BAG.get() instanceof MoneyBagItem bag)) return -1L;
+        var inv = p.getInventory();
+        long remaining = need;
+        boolean changed = false;
+        for (int i = 0; i < inv.getContainerSize() && remaining > 0; i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty() || !s.is(bag)) continue;
+            long val = bagValue(bag, s);
+            if (val <= 0) continue;
+            if (val <= remaining) {
+                remaining -= val;
+                s.shrink(1);
+                changed = true;
+            } else {
+                long leftover = val - remaining;
+                remaining = 0L;
+                ItemStack updated = MoneyBagItem.create(leftover);
+                if (s.getCount() == 1) {
+                    inv.setItem(i, updated);
+                } else {
+                    s.shrink(1);
+                    inv.placeItemBackInInventory(updated);
+                }
+                changed = true;
+            }
+        }
+        if (changed) {
+            inv.setChanged();
+            p.inventoryMenu.broadcastChanges();
+        }
+        return remaining;
+    }
+
     @Override
     public long bankBalance(Player p) {
         long purse = purseValue(p);
         long inv = inventoryCoins.carriedBalance(p);
-        return purse > Long.MAX_VALUE - inv ? Long.MAX_VALUE : purse + inv;
+        long bags = moneyBagsTotal(p);
+        long sum = purse > Long.MAX_VALUE - inv ? Long.MAX_VALUE : purse + inv;
+        return sum > Long.MAX_VALUE - bags ? Long.MAX_VALUE : sum + bags;
     }
 
     @Override
@@ -148,20 +209,28 @@ final class NumismaticOverhaulCurrency implements Currency {
         if (amount <= 0) return false;
         long purse = purseValue(p);
         long inv = inventoryCoins.carriedBalance(p);
+        long bags = moneyBagsTotal(p);
         long total = purse > Long.MAX_VALUE - inv ? Long.MAX_VALUE : purse + inv;
+        total = total > Long.MAX_VALUE - bags ? Long.MAX_VALUE : total + bags;
         if (total < amount) return false;
         long fromPurse = Math.min(purse, amount);
-        long fromInv = amount - fromPurse;
+        long needAfterPurse = amount - fromPurse;
+        long fromInv = Math.min(inv, needAfterPurse);
+        long fromBags = needAfterPurse - fromInv;
+        long overflow = 0L;
         if (fromInv > 0) {
-            long overflow = inventoryCoins.takeInventoryOnly(p, fromInv);
-            if (overflow < 0) return false;
-            long nextPurse = purse - fromPurse;
-            if (fromPurse > 0 || overflow > 0) {
-                setPurseValue(
-                        p, nextPurse > Long.MAX_VALUE - overflow ? Long.MAX_VALUE : nextPurse + overflow);
-            }
-        } else {
-            return setPurseValue(p, purse - fromPurse);
+            long invOverflow = inventoryCoins.takeInventoryOnly(p, fromInv);
+            if (invOverflow < 0) return false;
+            overflow += invOverflow;
+        }
+        if (fromBags > 0) {
+            long unspent = takeFromMoneyBags(p, fromBags);
+            if (unspent > 0) return false;
+        }
+        long nextPurse = purse - fromPurse;
+        if (fromPurse > 0 || overflow > 0) {
+            setPurseValue(
+                    p, nextPurse > Long.MAX_VALUE - overflow ? Long.MAX_VALUE : nextPurse + overflow);
         }
         return true;
     }

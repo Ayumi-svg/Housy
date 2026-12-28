@@ -141,6 +141,10 @@ public class Housy {
             if (e.getConfig().getType() == ModConfig.Type.SERVER)
                 Policy.serverConfig = e.getConfig();
         });
+        bus.addListener((net.minecraftforge.fml.event.config.ModConfigEvent.Reloading e) -> {
+            if (e.getConfig().getType() == ModConfig.Type.SERVER)
+                Policy.serverConfig = e.getConfig();
+        });
         Policy.init();
         CurrencyManager.init();
         container.registerConfig(ModConfig.Type.CLIENT, CLIENT_CONFIG.build());

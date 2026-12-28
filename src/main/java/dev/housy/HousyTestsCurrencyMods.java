@@ -40,16 +40,22 @@ public class HousyTestsCurrencyMods {
         Currency c = CurrencyManager.byId("coinsje");
         h.assertTrue(c != null, "coinsje provider missing");
         var p = player(h);
+        Item copper = item("coinsje:copper_coin");
         Item gold = item("coinsje:gold_coin");
-        h.assertTrue(gold != Items.AIR, "coinsje:gold_coin missing");
-        p.getInventory().add(new ItemStack(gold, 2)); // 2 * 81 = 162
-        h.assertTrue(c.carriedBalance(p) == 162L, "coinsje carried=" + c.carriedBalance(p));
+        Item goldPile = item("coinsje:gold_coin_pile");
+        h.assertTrue(copper != Items.AIR && gold != Items.AIR && goldPile != Items.AIR, "coinsje items missing");
+        p.getInventory().setItem(0, new ItemStack(copper, 10)); // 10
+        p.getInventory().setItem(1, new ItemStack(gold, 2)); // 162
+        p.getInventory().setItem(2, new ItemStack(goldPile, 1)); // 729 -> total 901
+        h.assertTrue(c.carriedBalance(p) == 901L, "coinsje carried=" + c.carriedBalance(p));
+        h.assertTrue(c.pay(p, 500L), "coinsje hotbar pay failed");
+        h.assertTrue(c.available(p) == 401L, "coinsje after hotbar pay=" + c.available(p));
         c.depositAll(p);
-        h.assertTrue(c.bankBalance(p) == 162L && c.carriedBalance(p) == 0L, "coinsje deposit failed");
-        h.assertTrue(c.pay(p, 50L) && c.bankBalance(p) == 112L, "coinsje pay failed");
-        h.assertTrue(c.refund(p, 50L) && c.bankBalance(p) == 162L, "coinsje refund failed");
-        c.withdraw(p, true);
-        h.assertTrue(c.bankBalance(p) == 0L && c.carriedBalance(p) == 162L, "coinsje withdraw failed");
+        h.assertTrue(c.bankBalance(p) == 401L && c.carriedBalance(p) == 0L, "coinsje deposit failed");
+        h.assertTrue(c.pay(p, 50L) && c.bankBalance(p) == 351L, "coinsje bank pay failed");
+        h.assertTrue(c.refund(p, 50L) && c.bankBalance(p) == 401L, "coinsje refund failed");
+        c.withdraw(p, true); // 4 gold coins = 324, leaves 77 in bank
+        h.assertTrue(c.bankBalance(p) == 77L && c.carriedBalance(p) == 324L, "coinsje withdraw failed: bank=" + c.bankBalance(p) + " carried=" + c.carriedBalance(p));
         h.succeed();
     }
 
@@ -138,10 +144,16 @@ public class HousyTestsCurrencyMods {
             Currency c = CurrencyManager.byId("lightmanscurrency");
             h.assertTrue(c != null, "lightmanscurrency provider missing");
             Item gold = item("lightmanscurrency:coin_gold");
+            Item goldPile = item("lightmanscurrency:coinpile_gold");
+            Item goldBlock = item("lightmanscurrency:coinblock_gold");
             h.assertTrue(gold != Items.AIR, "lightmanscurrency:coin_gold missing");
             p.getInventory().add(new ItemStack(gold, 5));
+            long looseBal = c.available(p);
+            h.assertTrue(looseBal > 0, "lightmans loose inventory coins not detected! bal=" + looseBal);
+            if (goldPile != Items.AIR) p.getInventory().add(new ItemStack(goldPile, 1));
+            if (goldBlock != Items.AIR) p.getInventory().add(new ItemStack(goldBlock, 1));
             long bal = c.available(p);
-            h.assertTrue(bal > 0, "lightmans loose inventory coins not detected! bal=" + bal);
+            h.assertTrue(bal > looseBal, "lightmans coinpile/coinblock not detected! loose=" + looseBal + " total=" + bal);
             long cost = bal / 2;
             h.assertTrue(c.pay(p, cost), "lightmans loose coin pay failed for cost=" + cost);
             long afterPay = c.available(p);
@@ -181,9 +193,10 @@ public class HousyTestsCurrencyMods {
             Item silver = item("numismaticoverhaul:silver_coin");
             h.assertTrue(silver != Items.AIR, "numismaticoverhaul:silver_coin missing");
             p.getInventory().add(new ItemStack(silver, 3)); // +300
+            p.getInventory().add(tallestred.numismaticoverhaul.item.MoneyBagItem.create(250L)); // +250
             long withInv = c.available(p);
-            h.assertTrue(withInv == 800L, "numioverhaul loose inventory coins not detected! expected 800 got " + withInv);
-            h.assertTrue(c.pay(p, 700L), "numioverhaul hybrid pay failed");
+            h.assertTrue(withInv == 1050L, "numioverhaul loose coins/money bag not detected! expected 1050 got " + withInv);
+            h.assertTrue(c.pay(p, 950L), "numioverhaul hybrid pay failed");
             h.assertTrue(c.available(p) == 100L, "numioverhaul after hybrid pay=" + c.available(p));
         }
     }

@@ -140,12 +140,25 @@ final class Policy {
             rules.put("currencyRate", pendingRate);
         if (pendingAutoRate != null && CurrencyManager.AUTO_RATE != null)
             rules.put("autoRate", pendingAutoRate);
-        if (!rules.isEmpty() && serverConfig != null) {
-            serverConfig.getConfigData().valueMap().putAll(rules);
-            for (var value : values) value.clearCache();
-            if (CurrencyManager.CURRENCY != null) CurrencyManager.CURRENCY.clearCache();
-            if (CurrencyManager.CURRENCY_RATE != null) CurrencyManager.CURRENCY_RATE.clearCache();
-            if (CurrencyManager.AUTO_RATE != null) CurrencyManager.AUTO_RATE.clearCache();
+        if (!rules.isEmpty()) {
+            if (serverConfig != null) {
+                serverConfig.getConfigData().valueMap().putAll(rules);
+                for (var value : values) value.clearCache();
+                if (CurrencyManager.CURRENCY != null) CurrencyManager.CURRENCY.clearCache();
+                if (CurrencyManager.CURRENCY_RATE != null) CurrencyManager.CURRENCY_RATE.clearCache();
+                if (CurrencyManager.AUTO_RATE != null) CurrencyManager.AUTO_RATE.clearCache();
+                serverConfig.save();
+            } else {
+                if (pending != null) {
+                    for (int i = 0; i < pending.length; i++) values[i].set(pending[i]);
+                }
+                if (pendingCurrency != null && CurrencyManager.CURRENCY != null)
+                    CurrencyManager.CURRENCY.set(pendingCurrency);
+                if (pendingRate != null && CurrencyManager.CURRENCY_RATE != null)
+                    CurrencyManager.CURRENCY_RATE.set(pendingRate);
+                if (pendingAutoRate != null && CurrencyManager.AUTO_RATE != null)
+                    CurrencyManager.AUTO_RATE.set(pendingAutoRate);
+            }
         }
         pending = null;
         pendingCurrency = null;

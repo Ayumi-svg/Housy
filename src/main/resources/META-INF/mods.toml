@@ -3,7 +3,7 @@ loaderVersion="[47,)"
 license="GPL-3.0-only"
 [[mods]]
 modId="housy"
-version="1.9.0"
+version="1.10.0"
 displayName="Housy"
 authors="Pumpkyy"
 credits="Interface adapted from Bento by Pumpkyy. See STRUCTURES.md for build credits."
