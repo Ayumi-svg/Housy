@@ -142,6 +142,7 @@ public class Housy {
                 });
         TYPES.register(bus);
         Policy.init();
+        CurrencyManager.init();
         container.registerConfig(ModConfig.Type.CLIENT, CLIENT_CONFIG.build());
         container.registerConfig(ModConfig.Type.SERVER, CONFIG.build());
         bus.addListener(Housy::packets);
@@ -228,14 +229,18 @@ public class Housy {
         sent.remove(p);
         var tag = message("list");
         var list = new ListTag();
+        Currency activeCurrency = CurrencyManager.active();
         Catalogue.houses.values().stream()
                 .map(Catalogue.House::meta)
                 .filter(m -> Imports.visible(p, m.getString("id"), true))
-                .sorted(Comparator.comparingInt(m -> m.getInt("price")))
+                .sorted(Comparator.comparingLong(m -> m.getLong("price")))
                 .forEach(
                         m -> {
                             var copy = m.copy();
-                            copy.putInt("automatic", FixedPrices.automatic(m));
+                            long autoPrice = FixedPrices.automatic(m);
+                            copy.putLong("automatic", autoPrice);
+                            copy.putString("formattedPrice", activeCurrency.format(m.getLong("price")));
+                            copy.putString("formattedAuto", activeCurrency.format(autoPrice));
                             Imports.describe(p, copy);
                             list.add(copy);
                         });
@@ -262,9 +267,9 @@ public class Housy {
         if (action.equals("open")) {
             Policy.describe(p, tag);
             tag.put("review", BuildReview.summary(p));
+        } else {
+            CurrencyManager.describe(p, tag);
         }
-        tag.putLong("bank", p.getData(BANK.get()));
-        tag.putLong("cash", new Wallet(p).cash());
         send(p, tag);
     }
 
@@ -323,7 +328,10 @@ public class Housy {
         last.put(p, tick);
         switch (action) {
             case "settings" -> {
-                if (Policy.save(p, tag.getIntArray("rules"))) {
+                String cur = tag.contains("currencyId") ? tag.getString("currencyId") : null;
+                double rate = tag.contains("currencyRate") ? tag.getDouble("currencyRate") : -1;
+                Boolean auto = tag.contains("autoRate") ? tag.getBoolean("autoRate") : null;
+                if (Policy.save(p, tag.getIntArray("rules"), cur, rate, auto)) {
                     Imports.refresh(p.serverLevel().getServer());
                     p.serverLevel()
                             .getServer()
@@ -349,22 +357,22 @@ public class Housy {
                     return;
                 PERCENT.set(value);
                 PERCENT.save();
-                for (var entry : Catalogue.houses.values()) {
-                    var m = entry.meta();
-                    if (m.getBoolean("fixed")) continue;
-                    int cost =
-                            Catalogue.price(
-                                    m.getInt("w"), m.getInt("h"), m.getInt("l"), m.getInt("count"));
-                    m.putInt("price", cost);
-                    m.putString("tier", Catalogue.tier(cost));
-                }
+                Catalogue.repriceAll();
                 Catalogue.revision++;
                 p.serverLevel().getServer().getPlayerList().getPlayers().forEach(Housy::sync);
                 p.sendSystemMessage(Component.literal("Housy prices set to " + value + "%"));
                 return;
             }
-            case "deposit" -> new Wallet(p).deposit();
-            case "blocks", "emeralds" -> new Wallet(p).withdraw(action.equals("blocks"));
+            case "deposit" -> {
+                Currency c = CurrencyManager.active();
+                if (c.usesHousyBank()) c.depositAll(p);
+            }
+            case "blocks", "emeralds" -> {
+                Currency c = CurrencyManager.active();
+                boolean high = action.equals("blocks");
+                if (c.usesHousyBank()) c.withdraw(p, high);
+                else if (p.getData(BANK.get()) > 0) CurrencyManager.emeralds().withdraw(p, high);
+            }
             case "undo", "keep" -> {
                 if (!tag.hasUUID("build")) return;
                 var before = BuildReview.summary(p);
@@ -393,7 +401,11 @@ public class Housy {
                 if (result.token() != null) {
                     reply.putUUID("ticket", result.token());
                     reply.putInt("missing", result.missing());
-                    reply.putInt("cost", Policy.free(p) ? 0 : house.meta().getInt("price"));
+                    long cost = Policy.free(p) ? 0L : house.meta().getLong("price");
+                    reply.putLong("cost", cost);
+                    reply.putString(
+                            "formattedCost",
+                            cost == 0 ? "Free" : CurrencyManager.active().format(cost));
                 }
                 send(p, reply);
             }

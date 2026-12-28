@@ -58,13 +58,21 @@ final class UiSounds {
     }
 
     void click() {
-        play(Housy.CLICK.get(), 1.0F);
+        play(Housy.CLICK.get(), 1.0F, 1.0F);
         nextHover = Util.getMillis() + 150;
     }
 
+    void type() {
+        play(Housy.HOVER.get(), 0.45F, 1.15F);
+    }
+
     private static void play(SoundEvent sound, float volume) {
+        play(sound, volume, 1.0F);
+    }
+
+    private static void play(SoundEvent sound, float volume, float pitch) {
         Minecraft.getInstance()
                 .getSoundManager()
-                .play(SimpleSoundInstance.forUI(sound, 1.0F, volume));
+                .play(SimpleSoundInstance.forUI(sound, pitch, volume));
     }
 }

@@ -70,10 +70,66 @@ public class Client {
     static final ByteArrayOutputStream incoming = new ByteArrayOutputStream();
     static ListTag houses = new ListTag(), staged = new ListTag();
     static int revision, rotation, percent = 100;
-    static long bank, cash;
+    static long bank, cash, legacyBank, highTierRatio = 9L;
     static boolean admin, moderate, canImport, canPrice, canRename, dedicated;
+    static boolean usesBank = true, autoRate = true;
+    static double currencyRate = 1.0, configuredRate = 1.0;
+    static String currencyId = "emeralds",
+            currencySetting = "auto",
+            currencyName = "Emerald",
+            currencyPlural = "emeralds",
+            currencyIcon = "minecraft:emerald",
+            lowTierItem = "minecraft:emerald",
+            lowTierLabel = "Emeralds",
+            highTierItem = "minecraft:emerald_block",
+            highTierLabel = "Blocks",
+            formattedBalance = "0",
+            formattedCompactBalance = "0",
+            formattedSaved = "0",
+            formattedCarried = "0",
+            formattedAvailable = "Available  0",
+            insufficientText = "Need more emeralds";
+    static ListTag currencyOptions = new ListTag();
     static int used;
     static int[] rules = Policy.DEFAULT.clone();
+
+    static net.minecraft.world.item.ItemStack itemIcon(
+            String id, net.minecraft.world.item.Item fallback) {
+        var key = id == null || id.isEmpty() ? null : ResourceLocation.tryParse(id);
+        var item =
+                key != null && BuiltInRegistries.ITEM.containsKey(key)
+                        ? BuiltInRegistries.ITEM.get(key)
+                        : fallback;
+        return item == null || item == net.minecraft.world.item.Items.AIR
+                ? net.minecraft.world.item.ItemStack.EMPTY
+                : new net.minecraft.world.item.ItemStack(item);
+    }
+
+    static void currency(CompoundTag t) {
+        if (!t.contains("currencyId")) return;
+        currencyId = t.getString("currencyId");
+        currencySetting = t.getString("currencySetting");
+        currencyName = t.getString("currencyName");
+        currencyPlural = t.getString("currencyPlural");
+        currencyIcon = t.getString("currencyIcon");
+        usesBank = t.getBoolean("usesBank");
+        legacyBank = t.getLong("legacyBank");
+        lowTierItem = t.getString("lowTierItem");
+        lowTierLabel = t.getString("lowTierLabel");
+        highTierItem = t.getString("highTierItem");
+        highTierLabel = t.getString("highTierLabel");
+        highTierRatio = t.getLong("highTierRatio");
+        formattedBalance = t.getString("formattedBalance");
+        formattedCompactBalance = t.getString("formattedCompactBalance");
+        formattedSaved = t.getString("formattedSaved");
+        formattedCarried = t.getString("formattedCarried");
+        formattedAvailable = t.getString("formattedAvailable");
+        insufficientText = t.getString("insufficientText");
+        currencyRate = t.getDouble("currencyRate");
+        configuredRate = t.getDouble("configuredRate");
+        autoRate = t.getBoolean("autoRate");
+        if (t.contains("currencyOptions", 9)) currencyOptions = t.getList("currencyOptions", 10);
+    }
 
     static void permissions(CompoundTag t) {
         rules = t.getIntArray("rules");
@@ -84,6 +140,7 @@ public class Client {
         admin = moderate || canPrice || canRename;
         dedicated = t.getBoolean("dedicated");
         used = t.getInt("used");
+        currency(t);
     }
 
     static CompoundTag selected;
@@ -181,8 +238,10 @@ public class Client {
                 mc.player.displayClientMessage(
                         net.minecraft.network.chat.Component.literal(
                                 undo
-                                        ? (review.getInt("cost") > 0
-                                                ? "Undone • Refunded to bank"
+                                        ? (review.getLong("cost") > 0
+                                                ? (usesBank
+                                                        ? "Undone • Refunded to bank"
+                                                        : "Undone • Refunded")
                                                 : "Build undone")
                                         : "Build kept • Undo closed"),
                         true);
@@ -226,7 +285,7 @@ public class Client {
                         v -> ((CompoundTag) v).getString("id").equals(entry.getString("id")));
                 int at = 0;
                 while (at < houses.size()
-                        && houses.getCompound(at).getInt("price") <= entry.getInt("price")) at++;
+                        && houses.getCompound(at).getLong("price") <= entry.getLong("price")) at++;
                 houses.add(at, entry);
                 if (mc.screen instanceof BookScreen b) b.addition();
             }
@@ -245,8 +304,11 @@ public class Client {
             }
             case "funds", "open" -> {
                 if (tag.contains("rules")) permissions(tag);
+                else currency(tag);
                 bank = tag.getLong("bank");
                 cash = tag.getLong("cash");
+                if (mc.screen instanceof BookScreen b && b.tab == 1 && !usesBank && legacyBank <= 0)
+                    b.page(0);
                 if (tag.getString("action").equals("open") && selected == null)
                     mc.setScreen(
                             tag.getCompound("review").isEmpty()

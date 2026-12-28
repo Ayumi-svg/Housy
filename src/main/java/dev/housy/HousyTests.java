@@ -53,7 +53,7 @@ public class HousyTests {
             var m = Catalogue.houses.get(key).meta();
             h.assertTrue(
                     m.getInt("count") == 237
-                            && m.getInt("price") == 500
+                            && m.getLong("price") == 500L
                             && m.getString("name").startsWith("Sample Cabin "),
                     m.toString());
         } finally {
@@ -160,7 +160,7 @@ public class HousyTests {
             var m = house.meta();
             h.assertTrue(m.getInt("count") <= 20000, "Oversized bundled build " + id);
             h.assertTrue(m.getInt("replaced") == 0, "Missing blocks in " + id);
-            int price = m.getInt("price");
+            long price = m.getLong("price");
             h.assertTrue(
                     m.getInt("count") == expectedCounts[i]
                             && house.preview().length > 0
@@ -246,7 +246,7 @@ public class HousyTests {
         var level = h.getLevel();
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
-        long price = house.meta().getInt("price");
+        long price = house.meta().getLong("price");
         p.setData(Housy.BANK.get(), price);
         var stair = origin.offset(0, 0, 4);
         for (int round = 0; round < 4; round++) {
@@ -385,7 +385,7 @@ public class HousyTests {
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         var box = AABB.of(house.template().getBoundingBox(Housy.settings(1, false), origin));
         double x = box.minX - Housy.RANGE.get();
-        long price = house.meta().getInt("price");
+        long price = house.meta().getLong("price");
         p.setData(Housy.BANK.get(), price);
         p.setPos(x - 0.01, box.minY, box.minZ);
         var result = Placement.attempt(p, house, origin, 1, false, null);
@@ -405,7 +405,7 @@ public class HousyTests {
         var house = fixture(h);
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
-        p.setData(Housy.BANK.get(), (long) house.meta().getInt("price"));
+        p.setData(Housy.BANK.get(), house.meta().getLong("price"));
         long before = p.getData(Housy.BANK.get());
         Housy.build(p, house, origin.above(60), 1, false);
         h.assertTrue(p.getData(Housy.BANK.get()) == before, "Charged for distant build");
@@ -826,11 +826,11 @@ public class HousyTests {
 
     @GameTest(template = "test")
     public static void priceSettings(GameTestHelper h) {
-        int normal = Catalogue.quote(9, 13, 9, 237, 100);
+        long normal = Catalogue.quote(9, 13, 9, 237, 100);
         h.assertTrue(
-                normal == 500
-                        && Catalogue.quote(9, 13, 9, 237, 50) == 250
-                        && Catalogue.quote(9, 13, 9, 237, 200) == 1000,
+                normal == 500L
+                        && Catalogue.quote(9, 13, 9, 237, 50) == 250L
+                        && Catalogue.quote(9, 13, 9, 237, 200) == 1000L,
                 "Price scaling");
         var p = player(h);
         p.getInventory().setItem(0, new ItemStack(Housy.BOOK.get()));
@@ -853,16 +853,20 @@ public class HousyTests {
             var original =
                     com.google.gson.JsonParser.parseString(Files.readString(file))
                             .getAsJsonObject();
-            var updated = FixedPrices.save(file, original, key, 3456);
+            var updated = FixedPrices.save(file, original, key, 3456L);
             h.assertTrue(
-                    updated.getAsJsonObject(key).get("price").getAsInt() == 3456,
-                    "Fixed price missing");
+                    updated.getAsJsonObject(key).get("price").getAsLong() == 3456L
+                            && updated.getAsJsonObject(key)
+                                    .get("currency")
+                                    .getAsString()
+                                    .equals("emeralds"),
+                    "Fixed price or currency tag missing");
             try {
-                FixedPrices.save(file, original, key, 200);
+                FixedPrices.save(file, original, key, 200L);
                 h.fail("Overwrote a newer edit");
             } catch (java.io.IOException expected) {
             }
-            for (int n : new int[] {0, -1, Integer.MAX_VALUE}) {
+            for (long n : new long[] {0L, -1L, FixedPrices.MAX + 1}) {
                 try {
                     FixedPrices.save(file, updated, key, n);
                     h.fail("Invalid fixed price");
@@ -877,7 +881,7 @@ public class HousyTests {
             p.getInventory().setItem(0, new ItemStack(Housy.BOOK.get()));
             var request = Housy.message("fixed");
             request.putString("id", key);
-            request.putInt("price", 12345);
+            request.putLong("price", 12345L);
             int rev = Catalogue.revision;
             Housy.handle(p, request);
             h.assertTrue(
@@ -937,7 +941,7 @@ public class HousyTests {
         var house = fixture(h);
         var origin = h.absolutePos(new BlockPos(11, 2, 2));
         p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
-        long cost = house.meta().getInt("price");
+        long cost = house.meta().getLong("price");
         p.setData(Housy.BANK.get(), 2 * cost);
         var chest = origin.offset(-1, 0, 1);
         var stone = origin.offset(-1, 0, 2);
@@ -1008,6 +1012,163 @@ public class HousyTests {
                 h.assertTrue(
                         mutable.equals(origin.offset(expected)), "Collision transform mismatch");
             }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void itemCoinChangeAndShulkers(GameTestHelper h) {
+        var p = player(h);
+        var low = new ItemCoinCurrency.Denomination(Items.IRON_NUGGET, 1L, true, "Nuggets");
+        var mid = new ItemCoinCurrency.Denomination(Items.IRON_INGOT, 9L, true, "Ingots");
+        var high = new ItemCoinCurrency.Denomination(Items.IRON_BLOCK, 81L, true, "Blocks");
+        var custom =
+                new ItemCoinCurrency(
+                        "test_iron",
+                        "Iron",
+                        "iron",
+                        "minecraft:iron_ingot",
+                        1.0,
+                        java.util.List.of(low, mid, high),
+                        low,
+                        high);
+        var shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(java.util.List.of(new ItemStack(Items.IRON_BLOCK, 1))));
+        p.getInventory().setItem(0, shulker);
+        p.getInventory().setItem(1, new ItemStack(Items.IRON_INGOT, 1));
+        h.assertTrue(custom.carriedBalance(p) == 90L, "Expected 90 carried");
+        h.assertTrue(!custom.pay(p, 91L) && custom.carriedBalance(p) == 90L, "Rollback failed");
+        h.assertTrue(custom.pay(p, 50L), "Payment of 50 failed");
+        h.assertTrue(
+                custom.carriedBalance(p) == 40L && p.getData(Housy.BANK.get()) == 0L,
+                "Expected 40 change in inventory, got " + custom.carriedBalance(p));
+        custom.depositAll(p);
+        h.assertTrue(
+                custom.carriedBalance(p) == 0L && p.getData(Housy.BANK.get()) == 40L,
+                "Deposit all failed");
+        custom.withdraw(p, false);
+        h.assertTrue(
+                custom.carriedBalance(p) == 40L && p.getData(Housy.BANK.get()) == 0L,
+                "Withdraw low failed");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void longPricingAndTiers(GameTestHelper h) {
+        long baseSmall = Catalogue.baseQuote(9, 13, 9, 237, 100);
+        long baseMansion = 50000L;
+        h.assertTrue(
+                Catalogue.tier(baseSmall).equals("Small")
+                        && Catalogue.tier(baseMansion).equals("Mansion"),
+                "Base tier anchoring");
+        long huge = Catalogue.scalePrice(baseMansion, 100000.0);
+        h.assertTrue(huge == 5_000_000_000L && huge > Integer.MAX_VALUE, "Long scaling overflowed");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void overrideCurrencyFallback(GameTestHelper h) throws Exception {
+        var prevOverrides = Catalogue.overrides;
+        try {
+            Catalogue.overrides =
+                    com.google.gson.JsonParser.parseString(
+                                    "{\"legacy_h\":{\"price\":777},"
+                                            + "\"other_h\":{\"price\":99999,\"currency\":\"cobbledollars\"}}")
+                            .getAsJsonObject();
+            var legacyMeta = Catalogue.metadata("legacy_h", "", 9, 13, 9, 237, 0);
+            var otherMeta = Catalogue.metadata("other_h", "", 9, 13, 9, 237, 0);
+            h.assertTrue(
+                    legacyMeta.getBoolean("fixed") && legacyMeta.getLong("price") == 777L,
+                    "Legacy override should default to emeralds");
+            h.assertTrue(
+                    !otherMeta.getBoolean("fixed") && otherMeta.getLong("price") == 500L,
+                    "Mismatched currency override should fall back to automatic price");
+        } finally {
+            Catalogue.overrides = prevOverrides;
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void legacyBankAndTabs(GameTestHelper h) {
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(false, false, false, false), new int[] {0}),
+                "Bank tab should hide when showBank is false");
+        h.assertTrue(
+                java.util.Arrays.equals(Policy.tabs(false, false, false, true), new int[] {0, 1}),
+                "Bank tab should show when showBank is true");
+        var p = player(h);
+        p.setData(Housy.BANK.get(), 18L);
+        Currency mockAccount =
+                new Currency() {
+                    @Override
+                    public String id() {
+                        return "mock_bank";
+                    }
+
+                    @Override
+                    public String name() {
+                        return "Mock";
+                    }
+
+                    @Override
+                    public String plural() {
+                        return "mocks";
+                    }
+
+                    @Override
+                    public String iconItem() {
+                        return "minecraft:gold_ingot";
+                    }
+
+                    @Override
+                    public double defaultRate() {
+                        return 10.0;
+                    }
+
+                    @Override
+                    public boolean usesHousyBank() {
+                        return false;
+                    }
+
+                    @Override
+                    public long bankBalance(net.minecraft.world.entity.player.Player player) {
+                        return 1000L;
+                    }
+
+                    @Override
+                    public long carriedBalance(net.minecraft.world.entity.player.Player player) {
+                        return 0L;
+                    }
+
+                    @Override
+                    public boolean pay(net.minecraft.world.entity.player.Player player, long amount) {
+                        return amount <= 1000L;
+                    }
+
+                    @Override
+                    public boolean refund(net.minecraft.world.entity.player.Player player, long amount) {
+                        return true;
+                    }
+                };
+        try {
+            CurrencyManager.setTestOverride(mockAccount);
+            var tag = new CompoundTag();
+            CurrencyManager.describe(p, tag);
+            h.assertTrue(
+                    !tag.getBoolean("usesBank") && tag.getLong("legacyBank") == 18L,
+                    "Legacy bank should be reported when non-bank currency is active");
+            CurrencyManager.emeralds().withdraw(p, true);
+            h.assertTrue(p.getData(Housy.BANK.get()) == 0L, "Legacy withdraw failed");
+            var after = new CompoundTag();
+            CurrencyManager.describe(p, after);
+            h.assertTrue(
+                    after.getLong("legacyBank") == 0L,
+                    "Legacy bank should reach 0 and allow hiding bank tab");
+        } finally {
+            CurrencyManager.setTestOverride(null);
+        }
         h.succeed();
     }
 }

@@ -42,11 +42,15 @@ final class Policy {
     }
 
     static int[] tabs(boolean canImport, boolean admin, boolean moderate) {
+        return tabs(canImport, admin, moderate, true);
+    }
+
+    static int[] tabs(boolean canImport, boolean admin, boolean moderate, boolean showBank) {
         return java.util.stream.IntStream.of(0, 1, 2, 5, 6)
                 .filter(
                         i ->
                                 i == 0
-                                        || i == 1
+                                        || i == 1 && showBank
                                         || i == 2 && canImport
                                         || i == 5 && admin
                                         || i == 6 && moderate)
@@ -70,14 +74,40 @@ final class Policy {
     }
 
     static boolean save(ServerPlayer p, int[] data) {
+        return save(p, data, null, -1, null);
+    }
+
+    static boolean save(
+            ServerPlayer p,
+            int[] data,
+            String currencySetting,
+            double currencyRate,
+            Boolean autoRate) {
         if (!Imports.allowed(p) || data.length != KEYS.length) return false;
         for (int i = 0; i < data.length; i++)
             if (data[i] < MIN[i]
                     || data[i] > MAX[i]
                     || (data[i] == 5 && i < 4 && p.serverLevel().getServer().isDedicatedServer()))
                 return false;
+        if (currencySetting != null && !CurrencyManager.isValidSetting(currencySetting)) return false;
+        if (currencyRate >= 0 && (Double.isNaN(currencyRate) || currencyRate < 0.01 || currencyRate > 100000.0))
+            return false;
         for (int i = 0; i < data.length; i++) values[i].set(data[i]);
+        boolean repriced = false;
+        if (currencySetting != null && CurrencyManager.CURRENCY != null) {
+            CurrencyManager.CURRENCY.set(currencySetting);
+            repriced = true;
+        }
+        if (currencyRate >= 0 && CurrencyManager.CURRENCY_RATE != null) {
+            CurrencyManager.CURRENCY_RATE.set(currencyRate);
+            repriced = true;
+        }
+        if (autoRate != null && CurrencyManager.AUTO_RATE != null) {
+            CurrencyManager.AUTO_RATE.set(autoRate);
+            repriced = true;
+        }
         values[0].save();
+        if (repriced) Catalogue.repriceAll();
         return true;
     }
 
@@ -90,5 +120,6 @@ final class Policy {
         t.putBoolean("dedicated", p.serverLevel().getServer().isDedicatedServer());
         t.putInt("used", Imports.used(p));
         t.putIntArray("rules", java.util.Arrays.stream(values).mapToInt(v -> v.get()).toArray());
+        CurrencyManager.describe(p, t);
     }
 }

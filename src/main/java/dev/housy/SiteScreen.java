@@ -115,15 +115,17 @@ final class SiteScreen extends Screen {
         } else {
             var pos = net.minecraft.core.BlockPos.of(info.getLong("pos"));
             center(g, font, font.plainSubstrByWidth(info.getString("name"), 250), x, y + 36, TEXT);
+            long reviewCost = info.getLong("cost");
+            String costLabel =
+                    reviewCost == 0
+                            ? "Free"
+                            : info.contains("formattedCost")
+                                    ? info.getString("formattedCost")
+                                    : String.format(Locale.US, "%,d emeralds", reviewCost);
             center(
                     g,
                     font,
-                    pos.toShortString()
-                            + "  •  "
-                            + (info.getInt("cost") == 0
-                                    ? "Free"
-                                    : String.format(
-                                            Locale.US, "%,d emeralds", info.getInt("cost"))),
+                    pos.toShortString() + "  •  " + costLabel,
                     x,
                     y + 49,
                     TEAL);
@@ -132,7 +134,9 @@ final class SiteScreen extends Screen {
                     font,
                     confirm
                             ? "This ends undo for this house."
-                            : "Undo refunds the full cost to your bank.",
+                            : (Client.usesBank
+                                    ? "Undo refunds the full cost to your bank."
+                                    : "Undo refunds the full cost."),
                     x,
                     y + 65,
                     confirm ? RED_LO : TEXT);
