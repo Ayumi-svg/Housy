@@ -27,7 +27,8 @@ final class BuildReview {
             BlockPos origin,
             int rotation,
             boolean mirror,
-            int cost,
+            long cost,
+            String currencyId,
             int[] cells,
             BitSet blocked,
             BitSet cave,
@@ -41,7 +42,11 @@ final class BuildReview {
         info.putLong("pos", origin.asLong());
         info.putInt("rotation", rotation);
         info.putBoolean("mirror", mirror);
-        info.putInt("cost", cost);
+        info.putLong("cost", cost);
+        String cid = currencyId == null || currencyId.isEmpty() ? "emeralds" : currencyId;
+        info.putString("currency", cid);
+        Currency c = CurrencyManager.byId(cid);
+        info.putString("formattedCost", cost <= 0 ? "Free" : c != null ? c.format(cost) : Long.toString(cost));
         var journal = new CompoundTag();
         var palette = new ListTag();
         var states = new IdentityHashMap<BlockState, Integer>();
@@ -131,9 +136,12 @@ final class BuildReview {
         if (!level.getEntitiesOfClass(
                         net.minecraft.world.entity.player.Player.class, box, e -> !e.isSpectator())
                 .isEmpty()) return "Move players outside the house";
-        int cost = info.getInt("cost");
+        long cost = info.getLong("cost");
+        String currencyId = info.contains("currency") ? info.getString("currency") : "emeralds";
+        Currency target = CurrencyManager.byId(currencyId);
         long bank = p.getData(Housy.BANK.get());
-        if (cost < 0 || bank > Long.MAX_VALUE - cost) return "Make room in your bank";
+        if (cost < 0 || ((target == null || target.usesHousyBank()) && bank > Long.MAX_VALUE - cost))
+            return "Make room in your bank";
         var palette = journal.getList("palette", 10);
         var states = new BlockState[palette.size()];
         for (int i = 0; i < states.length; i++)
@@ -175,7 +183,16 @@ final class BuildReview {
                     air.defaultBlockState(),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
         }
-        if (cost > 0) p.setData(Housy.BANK.get(), bank + cost);
+        if (cost > 0) {
+            if (!CurrencyManager.refund(p, currencyId, cost))
+                p.sendSystemMessage(
+                        net.minecraft.network.chat.Component.literal(
+                                "Housy • Could not refund " + cost + " (" + currencyId + ")"));
+            else if (target == null)
+                p.sendSystemMessage(
+                        net.minecraft.network.chat.Component.literal(
+                                "Housy • Original currency unavailable; refunded to Housy bank."));
+        }
         return null;
     }
 }

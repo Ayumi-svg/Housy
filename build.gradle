@@ -3,9 +3,32 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.150'
 }
 
-version = '1.9.0'
+version = '1.10.0'
 group = 'dev.housy'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        name = 'CurseMaven'
+        url = 'https://cursemaven.com'
+        content { includeGroup 'curse.maven' }
+    }
+}
+
+dependencies {
+    compileOnly('maven.modrinth:lightmans-currency:XMHRtEIk') { transitive = false }
+    compileOnly('maven.modrinth:numismatics:kVi3TESX') { transitive = false }
+    compileOnly('curse.maven:numismatic-overhaul-reforged-again-1294551:6801648') { transitive = false }
+    compileOnly('curse.maven:sdm-economy-1102542:6770946') { transitive = false }
+    compileOnly('maven.modrinth:cobbledollars:Iqiqjfsi') { transitive = false }
+    compileOnly('maven.modrinth:dot-coin-mod:GhRhwT4E') { transitive = false }
+    compileOnly('maven.modrinth:coins-je:2Frbk2Dt') { transitive = false }
+}
 
 neoForge {
     version = '21.1.268'
@@ -15,9 +38,14 @@ neoForge {
     runs {
         gameTestServer {
             type = 'gameTestServer'
+            gameDirectory = project.file('build/gametest-run')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'housy'
         }
-        client { client() }
+        client {
+            client()
+            systemProperty 'log4j.configurationFile',
+                    layout.buildDirectory.file('moddev/clientLog4j2.xml').get().asFile.toURI().toString()
+        }
         server { server() }
     }
 }

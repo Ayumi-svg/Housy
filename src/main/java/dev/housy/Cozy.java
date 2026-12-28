@@ -95,6 +95,25 @@ public final class Cozy {
         g.fill(x + 2, y + 5, x + 3, y + 6, EMERALD_LO);
     }
 
+    /** Active currency icon scaled to gem()'s footprint, falling back to gem() for emeralds. */
+    public static void currencyIcon(GuiGraphics g, String itemId, int x, int y) {
+        if (itemId == null || itemId.isEmpty() || itemId.equals("minecraft:emerald")) {
+            gem(g, x, y);
+            return;
+        }
+        var stack = Client.itemIcon(itemId, net.minecraft.world.item.Items.AIR);
+        if (stack.isEmpty()) {
+            gem(g, x, y);
+            return;
+        }
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(x - 1, y - 1, 0);
+        pose.scale(0.5f, 0.5f, 1f);
+        g.renderItem(stack, 0, 0);
+        pose.popPose();
+    }
+
     public static void text(GuiGraphics g, Font f, String s, int x, int y, int c) {
         g.drawString(f, s, x, y, c, false);
     }
