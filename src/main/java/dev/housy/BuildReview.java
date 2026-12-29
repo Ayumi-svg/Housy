@@ -32,7 +32,9 @@ final class BuildReview {
             int[] cells,
             BitSet blocked,
             BitSet cave,
-            BitSet emptyVoid) {
+            BitSet emptyVoid,
+            Map<Integer, BlockState> replacedTerrain,
+            Map<BlockPos, BlockState> carvedTerrain) {
         var level = p.serverLevel();
         var info = new CompoundTag();
         String cid = (currencyId == null || currencyId.isEmpty()) ? "emeralds" : currencyId;
@@ -82,6 +84,51 @@ final class BuildReview {
         journal.put("palette", palette);
         journal.put("entities", entities);
         journal.putIntArray("cells", next == points.length ? points : Arrays.copyOf(points, next));
+        if (replacedTerrain != null && !replacedTerrain.isEmpty()) {
+            var terrain = new CompoundTag();
+            var terrainPalette = new ListTag();
+            var terrainStates = new IdentityHashMap<BlockState, Integer>();
+            int[] tPoints = new int[replacedTerrain.size() * 2];
+            int tNext = 0;
+            for (var entry : replacedTerrain.entrySet()) {
+                int idx =
+                        terrainStates.computeIfAbsent(
+                                entry.getValue(),
+                                s -> {
+                                    terrainPalette.add(NbtUtils.writeBlockState(s));
+                                    return terrainPalette.size() - 1;
+                                });
+                tPoints[tNext++] = entry.getKey();
+                tPoints[tNext++] = idx;
+            }
+            terrain.put("palette", terrainPalette);
+            terrain.putIntArray("cells", tPoints);
+            journal.put("terrain", terrain);
+        }
+        if (carvedTerrain != null && !carvedTerrain.isEmpty()) {
+            var carved = new CompoundTag();
+            var carvedPalette = new ListTag();
+            var carvedStates = new IdentityHashMap<BlockState, Integer>();
+            long[] cPos = new long[carvedTerrain.size()];
+            int[] cIdx = new int[carvedTerrain.size()];
+            int cNext = 0;
+            for (var entry : carvedTerrain.entrySet()) {
+                int idx =
+                        carvedStates.computeIfAbsent(
+                                entry.getValue(),
+                                s -> {
+                                    carvedPalette.add(NbtUtils.writeBlockState(s));
+                                    return carvedPalette.size() - 1;
+                                });
+                cPos[cNext] = entry.getKey().asLong();
+                cIdx[cNext] = idx;
+                cNext++;
+            }
+            carved.put("palette", carvedPalette);
+            carved.putLongArray("pos", cPos);
+            carved.putIntArray("states", cIdx);
+            journal.put("carved", carved);
+        }
         for (String k : List.of("w", "h", "l")) journal.putInt(k, meta.getInt(k));
         Housy.review(p, journal);
     }
@@ -168,21 +215,66 @@ final class BuildReview {
                     return "Contents changed at " + pos.toShortString();
             }
         }
+        var restoreTerrain = new HashMap<Integer, BlockState>();
+        if (journal.contains("terrain", 10)) {
+            var terrain = journal.getCompound("terrain");
+            var tp = terrain.getList("palette", 10);
+            var tStates = new BlockState[tp.size()];
+            for (int i = 0; i < tStates.length; i++)
+                tStates[i] =
+                        NbtUtils.readBlockState(
+                                BuiltInRegistries.BLOCK.asLookup(), tp.getCompound(i));
+            int[] tPoints = terrain.getIntArray("cells");
+            for (int i = 0; i + 1 < tPoints.length; i += 2) {
+                int idx = tPoints[i + 1];
+                if (idx >= 0 && idx < tStates.length) restoreTerrain.put(tPoints[i], tStates[idx]);
+            }
+        }
+        var restoreCarvedPos = new long[0];
+        var restoreCarvedIdx = new int[0];
+        var restoreCarvedStates = new BlockState[0];
+        if (journal.contains("carved", 10)) {
+            var carved = journal.getCompound("carved");
+            var cp = carved.getList("palette", 10);
+            restoreCarvedStates = new BlockState[cp.size()];
+            for (int i = 0; i < restoreCarvedStates.length; i++)
+                restoreCarvedStates[i] =
+                        NbtUtils.readBlockState(
+                                BuiltInRegistries.BLOCK.asLookup(), cp.getCompound(i));
+            restoreCarvedPos = carved.getLongArray("pos");
+            restoreCarvedIdx = carved.getIntArray("states");
+            for (long packed : restoreCarvedPos) {
+                var cpos = BlockPos.of(packed);
+                if (!level.mayInteract(p, cpos)) return "Protected at " + cpos.toShortString();
+            }
+        }
         Housy.store(p).remove("review");
         for (int i = points.length - 2; i >= 0; i -= 2) {
             Placement.locateCell(pos, origin, rot, mirror, points[i]);
             // This pass runs synchronously. Removing supports can change adjacent states
             // after validation. Restore all owned positions, including those neighbors.
             if (level.getBlockState(pos).hasBlockEntity()) level.removeBlockEntity(pos);
-            var air =
-                    switch (points[i + 1] & 3) {
-                        case 1 -> Blocks.CAVE_AIR;
-                        case 2 -> Blocks.VOID_AIR;
-                        default -> Blocks.AIR;
-                    };
+            var restore = restoreTerrain.get(points[i]);
+            if (restore == null) {
+                var air =
+                        switch (points[i + 1] & 3) {
+                            case 1 -> Blocks.CAVE_AIR;
+                            case 2 -> Blocks.VOID_AIR;
+                            default -> Blocks.AIR;
+                        };
+                restore = air.defaultBlockState();
+            }
             level.setBlock(
                     pos,
-                    air.defaultBlockState(),
+                    restore,
+                    Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+        }
+        for (int i = 0; i < restoreCarvedPos.length && i < restoreCarvedIdx.length; i++) {
+            int idx = restoreCarvedIdx[i];
+            if (idx < 0 || idx >= restoreCarvedStates.length) continue;
+            level.setBlock(
+                    BlockPos.of(restoreCarvedPos[i]),
+                    restoreCarvedStates[idx],
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
         }
         if (cost > 0) {

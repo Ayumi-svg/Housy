@@ -66,13 +66,18 @@ final class SiteScreen extends Screen {
         pose.popPose();
     }
 
+    private int extraHeight() {
+        return info == null && !Client.entitySummary.isEmpty() ? 22 : 0;
+    }
+
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
-        int x = width / 2, y = height / 2 - 80;
+        int extra = extraHeight();
+        int x = width / 2, y = height / 2 - (80 + extra / 2);
         g.fill(0, 0, width, height, 0x560c1820);
         g.pose().pushPose();
         popIn(g, opened, x, height / 2);
-        wood(g, x - 144, y, 288, 160);
+        wood(g, x - 144, y, 288, 160 + extra);
         round(g, x - 137, y + 6, 274, 19, confirm ? RED_LO : TEAL);
         center(
                 g,
@@ -81,7 +86,7 @@ final class SiteScreen extends Screen {
                 x,
                 y + 12,
                 CREAM_HI);
-        card(g, x - 137, y + 29, 274, 70);
+        card(g, x - 137, y + 29, 274, 70 + extra);
         sounds.begin();
         if (info == null) {
             center(g, font, "Blueprint", x - 66, y + 38, TEAL);
@@ -91,13 +96,32 @@ final class SiteScreen extends Screen {
             center(g, font, "Block textures", x + 66, y + 51, TEXT);
             center(g, font, "Lower GPU use", x - 66, y + 63, TEXT_SOFT);
             center(g, font, "More GPU use", x + 66, y + 63, TEXT_SOFT);
-            center(
-                    g,
-                    font,
-                    heavy ? "Large build • Blueprint only" : "Red areas show blocked positions",
-                    x,
-                    y + 82,
-                    heavy ? RED_LO : TEAL);
+            if (!Client.entitySummary.isEmpty()) {
+                int mode = Client.rules.length > 10 ? Client.rules[10] : 0;
+                g.fill(x - 112, y + 75, x + 112, y + 76, CREAM_LO);
+                center(
+                        g,
+                        font,
+                        font.plainSubstrByWidth("Inside: " + Client.entitySummary, 258),
+                        x,
+                        y + 80,
+                        mode == 0 ? GOLD_LO : RED_LO);
+                String warn =
+                        mode == 2
+                                ? "Build anyway • Entities may suffocate or die!"
+                                : mode == 1
+                                        ? "Move them out or confirm when building"
+                                        : "Entities will be nudged outside on build";
+                center(g, font, warn, x, y + 92, mode == 2 ? RED_LO : TEXT_SOFT);
+            } else {
+                center(
+                        g,
+                        font,
+                        heavy ? "Large build • Blueprint only" : "Red areas show blocked positions",
+                        x,
+                        y + 82,
+                        heavy ? RED_LO : TEAL);
+            }
             boolean detailed = Client.detailed && !heavy;
             option(
                     g,
@@ -105,13 +129,23 @@ final class SiteScreen extends Screen {
                     my,
                     0,
                     x - 136,
-                    y + 105,
+                    y + 105 + extra,
                     132,
                     "Blueprint",
                     !detailed ? GOLD : CREAM,
                     true);
-            option(g, mx, my, 1, x + 4, y + 105, 132, "Detailed", detailed ? GOLD : CREAM, !heavy);
-            option(g, mx, my, 2, x - 136, y + 132, 272, "Resume positioning", TEAL, true);
+            option(
+                    g,
+                    mx,
+                    my,
+                    1,
+                    x + 4,
+                    y + 105 + extra,
+                    132,
+                    "Detailed",
+                    detailed ? GOLD : CREAM,
+                    !heavy);
+            option(g, mx, my, 2, x - 136, y + 132 + extra, 272, "Resume positioning", TEAL, true);
         } else {
             var pos = net.minecraft.core.BlockPos.of(info.getLong("pos"));
             center(g, font, font.plainSubstrByWidth(info.getString("name"), 250), x, y + 36, TEXT);
@@ -187,14 +221,15 @@ final class SiteScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0 || Util.getMillis() - opened < 220) return false;
-        double dx = mx - width / 2, dy = my - height / 2 + 80;
+        int extra = extraHeight();
+        double dx = mx - width / 2, dy = my - (height / 2 - (80 + extra / 2));
         if (dx < -136 || dx >= 136) return false;
-        if (dy >= 132 && dy < 152) {
+        if (dy >= 132 + extra && dy < 152 + extra) {
             sounds.click();
             onClose();
             return true;
         }
-        if (dy < 105 || dy >= 125 || dx >= -4 && dx < 4) return false;
+        if (dy < 105 + extra || dy >= 125 + extra || dx >= -4 && dx < 4) return false;
         boolean right = dx >= 4;
         if (info == null && right && heavy) return true;
         sounds.click();

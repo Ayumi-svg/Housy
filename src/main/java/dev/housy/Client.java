@@ -163,6 +163,9 @@ public class Client {
 
     static long sequence, waitingUntil;
     static final BitSet conflicts = new BitSet();
+    static final Set<Integer> clientGlowing = new HashSet<>();
+    static final List<net.minecraft.world.entity.LivingEntity> entityConflicts = new ArrayList<>();
+    static String entitySummary = "";
     static BlockPos checked;
     static int checkedRotation;
     static boolean checkedMirror;
@@ -170,10 +173,50 @@ public class Client {
     static int scanCursor;
     static final BitSet scanning = new BitSet();
 
+    private static final java.lang.reflect.Method SET_SHARED_FLAG = resolveSetSharedFlag();
+
+    private static java.lang.reflect.Method resolveSetSharedFlag() {
+        try {
+            return net.minecraftforge.fml.util.ObfuscationReflectionHelper.findMethod(
+                    net.minecraft.world.entity.Entity.class, "m_20115_", int.class, boolean.class);
+        } catch (Throwable ignored) {
+            try {
+                var m =
+                        net.minecraft.world.entity.Entity.class.getDeclaredMethod(
+                                "setSharedFlag", int.class, boolean.class);
+                m.setAccessible(true);
+                return m;
+            } catch (ReflectiveOperationException ex) {
+                return null;
+            }
+        }
+    }
+
+    private static void setClientGlow(net.minecraft.world.entity.Entity entity, boolean glowing) {
+        if (SET_SHARED_FLAG == null) return;
+        try {
+            SET_SHARED_FLAG.invoke(entity, 6, glowing);
+        } catch (ReflectiveOperationException ignored) {
+        }
+    }
+
+    static void clearEntityGlow() {
+        if (mc.level != null && !clientGlowing.isEmpty()) {
+            for (int id : clientGlowing) {
+                var e = mc.level.getEntity(id);
+                if (e != null) setClientGlow(e, false);
+            }
+        }
+        clientGlowing.clear();
+        entityConflicts.clear();
+        entitySummary = "";
+    }
+
     static void clear() {
         waitingUntil = 0;
         checked = null;
         conflicts.clear();
+        clearEntityGlow();
         if (mc.screen instanceof ObstructionScreen || mc.screen instanceof SiteScreen)
             mc.setScreen(null);
         releasePreview();
@@ -191,10 +234,14 @@ public class Client {
     }
 
     static void request(String action, String id) {
-        request(action, id, null);
+        request(action, id, null, false);
     }
 
     static void request(String action, String id, UUID ticket) {
+        request(action, id, ticket, false);
+    }
+
+    static void request(String action, String id, UUID ticket, boolean forceEntities) {
         var t = new CompoundTag();
         t.putString("action", action);
         t.putString("id", id);
@@ -203,6 +250,7 @@ public class Client {
         if (action.equals("build")) {
             t.putLong("request", ++sequence);
             if (ticket != null) t.putUUID("ticket", ticket);
+            if (forceEntities) t.putBoolean("forceEntities", true);
             t.putLong("pos", origin.asLong());
             t.putInt("rotation", rotation);
             t.putBoolean("mirror", mirrored);
@@ -253,10 +301,14 @@ public class Client {
                         || tag.getLong("request") != sequence) return;
                 waitingUntil = 0;
                 if (tag.hasUUID("ticket")) {
+                    if (tag.contains("entityIds")) {
+                        for (int eid : tag.getIntArray("entityIds")) clientGlowing.remove(eid);
+                    }
                     if (mc.screen == null) mc.setScreen(new ObstructionScreen(tag));
                 } else {
                     if (!tag.getCompound("review").isEmpty()) {
                         selected = null;
+                        clearEntityGlow();
                         if (mc.screen == null)
                             mc.setScreen(new SiteScreen(tag.getCompound("review")));
                     }
@@ -420,16 +472,53 @@ public class Client {
     }
 
     static void confirm() {
-        submit(null);
+        submit(null, false);
     }
 
     static void submit(UUID ticket) {
+        submit(ticket, false);
+    }
+
+    static void submit(UUID ticket, boolean forceEntities) {
         if (selected == null || waitingUntil != 0 || mc.screen != null) return;
         waitingUntil = net.minecraft.Util.getMillis() + 10000;
-        request("build", selected.getString("id"), ticket);
+        request("build", selected.getString("id"), ticket, forceEntities);
+    }
+
+    static void scanEntities() {
+        if (selected == null || mc.level == null) {
+            if (!clientGlowing.isEmpty() || !entityConflicts.isEmpty()) clearEntityGlow();
+            return;
+        }
+        var box = Housy.bounds(origin, origin.offset(corner()));
+        var inside = Placement.blockingEntities(mc.level, box);
+        var nowIds = new HashSet<Integer>(inside.size());
+        for (var e : inside) {
+            int id = e.getId();
+            nowIds.add(id);
+            if (clientGlowing.contains(id)) {
+                if (!e.isCurrentlyGlowing()) setClientGlow(e, true);
+            } else if (!e.isCurrentlyGlowing()) {
+                clientGlowing.add(id);
+                setClientGlow(e, true);
+            }
+        }
+        var it = clientGlowing.iterator();
+        while (it.hasNext()) {
+            int id = it.next();
+            if (!nowIds.contains(id)) {
+                var e = mc.level.getEntity(id);
+                if (e != null) setClientGlow(e, false);
+                it.remove();
+            }
+        }
+        entityConflicts.clear();
+        entityConflicts.addAll(inside);
+        entitySummary = Placement.summarizeEntities(inside);
     }
 
     static void scanSite() {
+        scanEntities();
         if (selected == null || mc.level == null) return;
         var model = models.get(selected.getString("id"));
         if (model == null) return;
@@ -645,6 +734,25 @@ public class Client {
             int cx = g.guiWidth() / 2, span = mc.font.width(warning) / 2 + 5;
             Cozy.round(g, cx - span, statusY, span * 2, 14, Cozy.RED_LO);
             Cozy.center(g, mc.font, warning, cx, statusY + 3, Cozy.CREAM_HI);
+            statusY += 16;
+        }
+        if (!entitySummary.isEmpty()) {
+            int entityMode = rules.length > 10 ? rules[10] : 0;
+            String suffix =
+                    entityMode == 0
+                            ? " • Will nudge outside"
+                            : entityMode == 1 ? " • Confirm to build" : " • May suffocate or die!";
+            int maxW = Math.max(120, g.guiWidth() - 200);
+            String label = mc.font.plainSubstrByWidth(entitySummary + suffix, maxW);
+            int cx = g.guiWidth() / 2, span = mc.font.width(label) / 2 + 5;
+            Cozy.round(
+                    g,
+                    cx - span,
+                    statusY,
+                    span * 2,
+                    14,
+                    entityMode == 0 ? Cozy.GOLD_LO : Cozy.RED_LO);
+            Cozy.center(g, mc.font, label, cx, statusY + 3, Cozy.CREAM_HI);
         }
     }
 
@@ -686,6 +794,24 @@ public class Client {
                 1f,
                 0.76f,
                 0.9f);
+        if (!entityConflicts.isEmpty()) {
+            float pt = event.getPartialTick();
+            int entityMode = rules.length > 10 ? rules[10] : 0;
+            float cr = 1f,
+                    cg = entityMode == 0 ? 0.78f : 0.30f,
+                    cb = entityMode == 0 ? 0.18f : 0.24f;
+            for (var e : entityConflicts) {
+                if (!e.isAlive() || e.isRemoved()) continue;
+                double dx = net.minecraft.util.Mth.lerp(pt, e.xo, e.getX()) - e.getX();
+                double dy = net.minecraft.util.Mth.lerp(pt, e.yo, e.getY()) - e.getY();
+                double dz = net.minecraft.util.Mth.lerp(pt, e.zo, e.getZ()) - e.getZ();
+                var box =
+                        e.getBoundingBox()
+                                .move(dx - origin.getX(), dy - origin.getY(), dz - origin.getZ())
+                                .inflate(0.03);
+                LevelRenderer.renderLineBox(stack, lines, box, cr, cg, cb, 0.95f);
+            }
+        }
         LevelRenderer.renderLineBox(stack, lines, new AABB(BlockPos.ZERO), 1f, 0.72f, 0.19f, 1f);
         // Gold marker at the midpoint of the template's local north edge.
         stack.pushPose();
