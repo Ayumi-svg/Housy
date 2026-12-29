@@ -409,11 +409,14 @@ public class HousyTests {
         long before = p.getData(Housy.BANK.get());
         Housy.build(p, house, origin.above(60), 1, false);
         h.assertTrue(p.getData(Housy.BANK.get()) == before, "Charged for distant build");
-        h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.STONE.defaultBlockState());
+        h.getLevel()
+                .setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.OAK_PLANKS.defaultBlockState());
         Housy.build(p, house, origin, 1, false);
         h.assertTrue(
                 p.getData(Housy.BANK.get()) == before
-                        && h.getLevel().getBlockState(origin.offset(0, 0, 4)).is(Blocks.STONE),
+                        && h.getLevel()
+                                .getBlockState(origin.offset(0, 0, 4))
+                                .is(Blocks.OAK_PLANKS),
                 "Overwrote occupied area");
         h.getLevel().setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.AIR.defaultBlockState());
         String result = Housy.build(p, house, origin, 1, false);
@@ -708,7 +711,8 @@ public class HousyTests {
             var origin = h.absolutePos(new BlockPos(11, 2, 2));
             p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
             h.getLevel()
-                    .setBlockAndUpdate(origin.offset(0, 0, 4), Blocks.STONE.defaultBlockState());
+                    .setBlockAndUpdate(
+                            origin.offset(0, 0, 4), Blocks.OAK_PLANKS.defaultBlockState());
             var result = Placement.attempt(p, fixture(h), origin, 1, false, null);
             h.assertTrue(
                     !result.built()
@@ -959,7 +963,7 @@ public class HousyTests {
                         && p.getData(Housy.BANK.get()) == 2 * cost
                         && level.isEmptyBlock(origin.offset(0, 0, 4)),
                 "Expected warning without charge or placement");
-        level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(stone, Blocks.OAK_PLANKS.defaultBlockState());
         var revised = Placement.attempt(p, house, origin, 1, false, warning.token());
         h.assertTrue(
                 revised.token() != null
@@ -973,7 +977,7 @@ public class HousyTests {
         h.assertTrue(
                 level.getBlockEntity(chest) == box
                         && box.getItem(0).getCount() == 7
-                        && level.getBlockState(stone).is(Blocks.STONE)
+                        && level.getBlockState(stone).is(Blocks.OAK_PLANKS)
                         && level.getBlockState(inside).is(Blocks.GOLD_BLOCK)
                         && level.getBlockState(origin.offset(0, 0, 4))
                                 .is(Blocks.STONE_BRICK_STAIRS),
@@ -991,7 +995,7 @@ public class HousyTests {
         h.assertTrue(
                 level.getBlockEntity(chest) == box
                         && box.getItem(0).getCount() == 7
-                        && level.getBlockState(stone).is(Blocks.STONE)
+                        && level.getBlockState(stone).is(Blocks.OAK_PLANKS)
                         && level.getBlockState(inside).is(Blocks.GOLD_BLOCK)
                         && p.getData(Housy.BANK.get()) == 2 * cost,
                 "Partial undo damaged original blocks");
@@ -1210,6 +1214,544 @@ public class HousyTests {
         } finally {
             CurrencyManager.setTestOverride(null);
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void clutterAutoClear(GameTestHelper h) {
+        var p = player(h);
+        var level = h.getLevel();
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        var bounds = house.template().getBoundingBox(Housy.settings(1, false), origin);
+
+        for (int x = bounds.minX(); x <= bounds.maxX(); x++)
+            for (int z = bounds.minZ(); z <= bounds.maxZ(); z++)
+                level.setBlockAndUpdate(
+                        new BlockPos(x, bounds.minY() - 1, z), Blocks.GRASS_BLOCK.defaultBlockState());
+
+        var stairPos = origin.offset(0, 0, 4);
+        var snowPos = origin.offset(-1, 0, 1);
+        var grassPos = origin.offset(-1, 0, 2);
+        var fernPos = origin.offset(-1, 0, 3);
+        var flowerPos = origin.offset(-2, 0, 2);
+        var saplingPos = origin.offset(-3, 0, 2);
+        var tallPos = origin.offset(-3, 0, 3);
+
+        level.setBlockAndUpdate(
+                stairPos,
+                Blocks.SNOW
+                        .defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 3));
+        level.setBlockAndUpdate(
+                snowPos,
+                Blocks.SNOW
+                        .defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 7));
+        level.setBlockAndUpdate(grassPos, Blocks.SHORT_GRASS.defaultBlockState());
+        level.setBlockAndUpdate(fernPos, Blocks.FERN.defaultBlockState());
+        level.setBlockAndUpdate(flowerPos, Blocks.POPPY.defaultBlockState());
+        level.setBlockAndUpdate(saplingPos, Blocks.OAK_SAPLING.defaultBlockState());
+        level.setBlock(
+                tallPos,
+                Blocks.TALL_GRASS
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.DoublePlantBlock.HALF,
+                                net.minecraft.world.level.block.state.properties.DoubleBlockHalf
+                                        .LOWER),
+                2);
+        level.setBlock(
+                tallPos.above(),
+                Blocks.TALL_GRASS
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.DoublePlantBlock.HALF,
+                                net.minecraft.world.level.block.state.properties.DoubleBlockHalf
+                                        .UPPER),
+                2);
+
+        for (var pos :
+                new BlockPos[] {
+                    stairPos, snowPos, grassPos, fernPos, flowerPos, saplingPos, tallPos,
+                    tallPos.above()
+                }) {
+            h.assertTrue(
+                    Placement.clearable(level.getBlockState(pos))
+                            && !Placement.occupied(level, pos),
+                    "Expected clearable and unoccupied at " + pos + ": " + level.getBlockState(pos));
+        }
+
+        for (var item :
+                level.getEntitiesOfClass(
+                        net.minecraft.world.entity.item.ItemEntity.class,
+                        AABB.of(bounds).inflate(3))) item.discard();
+
+        var result = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                result.built() && result.missing() == 0 && result.token() == null,
+                "Expected clean build over clutter: " + result.message());
+        h.assertTrue(
+                level.getBlockState(stairPos).is(Blocks.STONE_BRICK_STAIRS),
+                "Layer 0 house block missing where snow layer was");
+        h.assertTrue(
+                level.isEmptyBlock(tallPos.above()),
+                "Orphaned upper half of tall grass remained");
+
+        var drops =
+                level.getEntitiesOfClass(
+                        net.minecraft.world.entity.item.ItemEntity.class,
+                        AABB.of(bounds).inflate(3));
+        boolean droppedPoppy =
+                drops.stream().anyMatch(e -> e.getItem().is(Items.POPPY));
+        boolean droppedSapling =
+                drops.stream().anyMatch(e -> e.getItem().is(Items.OAK_SAPLING));
+        h.assertTrue(
+                droppedPoppy && droppedSapling,
+                "Expected poppy and oak sapling drops from cleared clutter");
+
+        var buildId = BuildReview.summary(p).getUUID("build");
+        h.assertTrue(BuildReview.resolve(p, buildId, true) == null, "Undo after clutter clear");
+        h.assertTrue(
+                level.isEmptyBlock(stairPos)
+                        && level.isEmptyBlock(snowPos)
+                        && level.isEmptyBlock(flowerPos)
+                        && level.isEmptyBlock(saplingPos),
+                "Undo restored cleared clutter blocks");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void protectedBlocksRemainOccupied(GameTestHelper h) {
+        var level = h.getLevel();
+        var base = h.absolutePos(new BlockPos(1, 2, 14));
+        var snow8 =
+                Blocks.SNOW
+                        .defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 8);
+        var states =
+                new net.minecraft.world.level.block.state.BlockState[] {
+                    snow8,
+                    Blocks.WATER.defaultBlockState(),
+                    Blocks.LAVA.defaultBlockState(),
+                    Blocks.WHEAT.defaultBlockState(),
+                    Blocks.PUMPKIN_STEM.defaultBlockState(),
+                    Blocks.NETHER_WART.defaultBlockState(),
+                    Blocks.SWEET_BERRY_BUSH.defaultBlockState(),
+                    Blocks.STONE.defaultBlockState()
+                };
+        for (int i = 0; i < states.length; i++) {
+            var pos = base.offset(i * 2, 0, 0);
+            level.setBlock(
+                    pos.below(),
+                    states[i].is(Blocks.NETHER_WART)
+                            ? Blocks.SOUL_SAND.defaultBlockState()
+                            : (states[i].is(Blocks.WHEAT) || states[i].is(Blocks.PUMPKIN_STEM))
+                                    ? Blocks.FARMLAND.defaultBlockState()
+                                    : Blocks.GRASS_BLOCK.defaultBlockState(),
+                    18);
+            level.setBlock(pos, states[i], 18);
+            h.assertTrue(
+                    !Placement.clearable(states[i]) && Placement.occupied(level, pos),
+                    "Protected block treated as clearable: " + states[i]);
+        }
+
+        var p = player(h);
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        p.setPos(origin.getX() + 2, origin.getY(), origin.getZ());
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        var stairPos = origin.offset(0, 0, 4);
+        level.setBlock(stairPos, snow8, 2);
+        var res = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                !res.built()
+                        && res.token() != null
+                        && res.missing() == 1
+                        && level.getBlockState(stairPos).equals(snow8),
+                "Full 8-layer snow should remain protected as occupied");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void entityObstructionModes(GameTestHelper h) {
+        var p = player(h);
+        var level = h.getLevel();
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        var bounds = house.template().getBoundingBox(Housy.settings(1, false), origin);
+        var box = AABB.of(bounds);
+        p.setPos(bounds.maxX() + 3.5, bounds.minY(), bounds.minZ() + 0.5);
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+
+        for (int x = bounds.minX() - 4; x <= bounds.maxX() + 4; x++)
+            for (int z = bounds.minZ() - 4; z <= bounds.maxZ() + 4; z++)
+                level.setBlock(
+                        new BlockPos(x, bounds.minY() - 1, z),
+                        Blocks.STONE.defaultBlockState(),
+                        2);
+
+        try {
+            Policy.values[10].set(0);
+            var nudgeCow = net.minecraft.world.entity.EntityType.COW.create(level);
+            nudgeCow.setPos(
+                    (bounds.minX() + bounds.maxX()) * 0.5,
+                    bounds.minY(),
+                    (bounds.minZ() + bounds.maxZ()) * 0.5);
+            level.addFreshEntity(nudgeCow);
+            var nudgeRes = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(
+                    nudgeRes.built()
+                            && nudgeCow.isAlive()
+                            && !nudgeCow.getBoundingBox().intersects(box),
+                    "Nudge mode should relocate cow outside bounds and build: "
+                            + nudgeRes.message());
+            h.assertTrue(
+                    BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
+                    "Undo after nudge build");
+            nudgeCow.discard();
+
+            Policy.values[10].set(1);
+            var cow1 = net.minecraft.world.entity.EntityType.COW.create(level);
+            var cow2 = net.minecraft.world.entity.EntityType.COW.create(level);
+            var chicken = net.minecraft.world.entity.EntityType.CHICKEN.create(level);
+            var wolf = net.minecraft.world.entity.EntityType.WOLF.create(level);
+            wolf.setCustomName(net.minecraft.network.chat.Component.literal("Bella"));
+            double cx = (bounds.minX() + bounds.maxX()) * 0.5;
+            double cz = (bounds.minZ() + bounds.maxZ()) * 0.5;
+            for (var e : new net.minecraft.world.entity.LivingEntity[] {cow1, cow2, chicken, wolf}) {
+                e.setPos(cx, bounds.minY(), cz);
+                level.addFreshEntity(e);
+            }
+            var warnRes = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(
+                    !warnRes.built()
+                            && warnRes.token() != null
+                            && warnRes.entities().contains("2 Cows")
+                            && warnRes.entities().contains("1 Chicken")
+                            && warnRes.entities().contains("1 Bella (Wolf)")
+                            && warnRes.entityIds().length == 4,
+                    "Unexpected warn result: " + warnRes);
+            h.assertTrue(
+                    cow1.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING)
+                            && wolf.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                    "Warn mode should apply Glowing to blocking entities");
+            var confirmed = Placement.attempt(p, house, origin, 1, false, warnRes.token(), true);
+            h.assertTrue(confirmed.built(), "Warn confirm failed: " + confirmed.message());
+            h.assertTrue(
+                    BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
+                    "Undo after warn confirm");
+            for (var e : new net.minecraft.world.entity.LivingEntity[] {cow1, cow2, chicken, wolf})
+                e.discard();
+
+            Policy.values[10].set(2);
+            var stayCow = net.minecraft.world.entity.EntityType.COW.create(level);
+            stayCow.setPos(cx, bounds.minY(), cz);
+            level.addFreshEntity(stayCow);
+            var forceRes = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(
+                    forceRes.built()
+                            && forceRes.token() == null
+                            && stayCow.getBoundingBox().intersects(box),
+                    "Build anyway mode should place immediately without nudging");
+            h.assertTrue(
+                    BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
+                    "Undo after build anyway");
+            stayCow.discard();
+        } finally {
+            Policy.values[10].set(Policy.DEFAULT[10]);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void flushFloorTerrainReplacement(GameTestHelper h) {
+        var p = player(h);
+        var level = h.getLevel();
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        var bounds = house.template().getBoundingBox(Housy.settings(1, false), origin);
+        p.setPos(bounds.maxX() + 3.5, bounds.minY(), bounds.minZ() + 0.5);
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+
+        var grassPos = origin.offset(0, 0, 4);
+        var dirtPos = origin.offset(-1, 0, 1);
+        var snowBlockPos = origin.offset(-1, 0, 2);
+        level.setBlock(grassPos, Blocks.GRASS_BLOCK.defaultBlockState(), 18);
+        level.setBlock(dirtPos, Blocks.DIRT.defaultBlockState(), 18);
+        level.setBlock(snowBlockPos, Blocks.SNOW_BLOCK.defaultBlockState(), 18);
+
+        h.assertTrue(
+                Placement.replaceableTerrain(Blocks.GRASS_BLOCK.defaultBlockState())
+                        && Placement.replaceableTerrain(Blocks.DIRT.defaultBlockState())
+                        && Placement.replaceableTerrain(Blocks.SNOW_BLOCK.defaultBlockState())
+                        && !Placement.replaceableTerrain(Blocks.OAK_PLANKS.defaultBlockState())
+                        && !Placement.replaceableTerrain(Blocks.CHEST.defaultBlockState()),
+                "replaceableTerrain classification mismatch");
+        h.assertTrue(
+                Placement.occupied(level, grassPos) && !Placement.keepBlocked(level, grassPos),
+                "Grass block should be flagged occupied in preview, replaceable on confirm");
+
+        // Clear any item entities before building.
+        for (var item :
+                level.getEntitiesOfClass(
+                        net.minecraft.world.entity.item.ItemEntity.class,
+                        AABB.of(bounds).inflate(3))) item.discard();
+
+        var warn = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                !warn.built()
+                        && warn.token() != null
+                        && warn.missing() == 3
+                        && level.getBlockState(grassPos).is(Blocks.GRASS_BLOCK),
+                "Expected confirmation ticket when sinking into layer-0 terrain: " + warn);
+
+        var res = Placement.attempt(p, house, origin, 1, false, warn.token());
+        h.assertTrue(
+                res.built() && res.missing() == 0 && res.token() == null,
+                "Expected clean confirmed build over layer-0 terrain: " + res.message());
+        h.assertTrue(
+                level.getBlockState(grassPos).is(Blocks.STONE_BRICK_STAIRS)
+                        && !level.getBlockState(dirtPos).is(Blocks.DIRT)
+                        && !level.getBlockState(snowBlockPos).is(Blocks.SNOW_BLOCK),
+                "House floor should replace layer-0 terrain on confirm");
+        var drops =
+                level.getEntitiesOfClass(
+                        net.minecraft.world.entity.item.ItemEntity.class,
+                        AABB.of(bounds).inflate(3));
+        h.assertTrue(drops.isEmpty(), "Replacing terrain must not drop items");
+
+        var buildId = BuildReview.summary(p).getUUID("build");
+        h.assertTrue(BuildReview.resolve(p, buildId, true) == null, "Undo after flush terrain build");
+        h.assertTrue(
+                level.getBlockState(grassPos).is(Blocks.GRASS_BLOCK)
+                        && level.getBlockState(dirtPos).is(Blocks.DIRT)
+                        && level.getBlockState(snowBlockPos).is(Blocks.SNOW_BLOCK),
+                "Undo must restore original layer-0 terrain blocks");
+
+        var chestPos = origin.offset(-1, 0, 1);
+        var planksPos = origin.offset(-1, 1, 1);
+        var interiorCarvePos = origin.offset(-3, 1, 3);
+        for (int x = bounds.minX(); x <= bounds.maxX(); x++) {
+            for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
+                level.setBlock(new BlockPos(x, bounds.minY(), z), Blocks.STONE.defaultBlockState(), 18);
+                level.setBlock(new BlockPos(x, bounds.minY() + 1, z), Blocks.DIRT.defaultBlockState(), 18);
+                level.setBlock(new BlockPos(x, bounds.minY() + 2, z), Blocks.GRASS_BLOCK.defaultBlockState(), 18);
+            }
+        }
+        level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 18);
+        var box =
+                (net.minecraft.world.level.block.entity.ChestBlockEntity)
+                        level.getBlockEntity(chestPos);
+        box.setItem(0, new ItemStack(Items.DIAMOND, 4));
+        level.setBlock(planksPos, Blocks.OAK_PLANKS.defaultBlockState(), 18);
+
+        var deepWarn = Placement.attempt(p, house, origin, 1, false, null);
+        h.assertTrue(
+                !deepWarn.built() && deepWarn.token() != null && deepWarn.missing() > 10,
+                "Expected confirmation ticket for multi-layer underground build");
+
+        var deepConfirm = Placement.attempt(p, house, origin, 1, false, deepWarn.token());
+        h.assertTrue(
+                deepConfirm.built()
+                        && level.getBlockState(grassPos).is(Blocks.STONE_BRICK_STAIRS)
+                        && level.isEmptyBlock(interiorCarvePos)
+                        && level.getBlockEntity(chestPos) == box
+                        && box.getItem(0).getCount() == 4
+                        && level.getBlockState(planksPos).is(Blocks.OAK_PLANKS),
+                "Confirmed underground build should replace terrain, carve interior, and protect chest/planks");
+
+        h.assertTrue(
+                BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null
+                        && level.getBlockState(grassPos).is(Blocks.STONE)
+                        && level.getBlockState(interiorCarvePos).is(Blocks.DIRT)
+                        && level.getBlockState(interiorCarvePos.above()).is(Blocks.GRASS_BLOCK)
+                        && level.getBlockEntity(chestPos) == box
+                        && box.getItem(0).getCount() == 4
+                        && level.getBlockState(planksPos).is(Blocks.OAK_PLANKS),
+                "Undo must restore all multi-layer replaced and carved terrain while keeping chest/planks");
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void safeNudgeHardening(GameTestHelper h) {
+        var p = player(h);
+        var level = h.getLevel();
+        var house = fixture(h);
+        var origin = h.absolutePos(new BlockPos(11, 2, 2));
+        var bounds = house.template().getBoundingBox(Housy.settings(1, false), origin);
+        var box = AABB.of(bounds);
+        p.setPos(bounds.maxX() + 4.5, bounds.minY(), bounds.minZ() + 0.5);
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+
+        for (int x = bounds.minX() - 8; x <= bounds.maxX() + 8; x++)
+            for (int z = bounds.minZ() - 8; z <= bounds.maxZ() + 8; z++)
+                level.setBlock(
+                        new BlockPos(x, bounds.minY() - 1, z),
+                        Blocks.STONE.defaultBlockState(),
+                        18);
+
+        try {
+            Policy.values[10].set(0);
+
+            for (int x = bounds.maxX() + 1; x <= bounds.maxX() + 2; x++)
+                for (int z = bounds.minZ() - 2; z <= bounds.maxZ() + 2; z++)
+                    for (int y = bounds.minY(); y <= bounds.minY() + 3; y++)
+                        level.setBlock(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState(), 18);
+
+            var golem = net.minecraft.world.entity.EntityType.IRON_GOLEM.create(level);
+            golem.setPos(bounds.maxX() - 0.5, bounds.minY(), (bounds.minZ() + bounds.maxZ()) * 0.5);
+            level.addFreshEntity(golem);
+
+            var res = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(
+                    res.built()
+                            && golem.isAlive()
+                            && !golem.getBoundingBox().intersects(box.inflate(0.1))
+                            && level.noCollision(golem, golem.getBoundingBox())
+                            && !level.containsAnyLiquid(golem.getBoundingBox()),
+                    "Golem must be nudged to a suffocation-free spot outside bounds: "
+                            + res.message());
+            h.assertTrue(
+                    BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null,
+                    "Undo after golem nudge");
+            golem.discard();
+
+            for (int x = bounds.minX() - 7; x <= bounds.maxX() + 7; x++) {
+                for (int z = bounds.minZ() - 7; z <= bounds.maxZ() + 7; z++) {
+                    if (x >= bounds.minX()
+                            && x <= bounds.maxX()
+                            && z >= bounds.minZ()
+                            && z <= bounds.maxZ()) continue;
+                    for (int y = Math.max(level.getMinBuildHeight() + 1, bounds.minY() - 5);
+                            y <= bounds.minY() + 5;
+                            y++)
+                        level.setBlock(new BlockPos(x, y, z), Blocks.STONE.defaultBlockState(), 18);
+                }
+            }
+            for (int x = bounds.minX() - 7; x <= bounds.maxX() + 7; x++) {
+                for (int z = bounds.minZ() - 7; z <= bounds.maxZ() + 7; z++) {
+                    if (x >= bounds.minX()
+                            && x <= bounds.maxX()
+                            && z >= bounds.minZ()
+                            && z <= bounds.maxZ()) continue;
+                    level.setBlock(
+                            new BlockPos(x, bounds.minY() + 6, z),
+                            Blocks.LAVA.defaultBlockState(),
+                            18);
+                }
+            }
+            var trappedCow = net.minecraft.world.entity.EntityType.COW.create(level);
+            trappedCow.setPos(
+                    (bounds.minX() + bounds.maxX()) * 0.5,
+                    bounds.minY(),
+                    (bounds.minZ() + bounds.maxZ()) * 0.5);
+            level.addFreshEntity(trappedCow);
+
+            var fallback = Placement.attempt(p, house, origin, 1, false, null);
+            h.assertTrue(
+                    !fallback.built()
+                            && fallback.token() != null
+                            && trappedCow.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING)
+                            && trappedCow.getBoundingBox().intersects(box),
+                    "When no safe nudge spot exists, must fall back to Warn instead of suffocating: "
+                            + fallback
+                            + " cow="
+                            + trappedCow.position()
+                            + " bounds="
+                            + bounds
+                            + " at="
+                            + level.getBlockState(trappedCow.blockPosition())
+                            + " below="
+                            + level.getBlockState(trappedCow.blockPosition().below()));
+            trappedCow.discard();
+        } finally {
+            Policy.values[10].set(Policy.DEFAULT[10]);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "test")
+    public static void exteriorOverhangNoTrench(GameTestHelper h) throws Exception {
+        var root = new CompoundTag();
+        root.put("size", Schematics.vec(7, 4, 7));
+        var palette = new ListTag();
+        var plankState = new CompoundTag();
+        plankState.putString("Name", "minecraft:oak_planks");
+        palette.add(plankState);
+        root.put("palette", palette);
+        var blocks = new ListTag();
+        for (int x = 2; x <= 4; x++) {
+            for (int z = 2; z <= 4; z++) {
+                var floor = new CompoundTag();
+                floor.put("pos", Schematics.vec(x, 0, z));
+                floor.putInt("state", 0);
+                blocks.add(floor);
+                if (x == 2 || x == 4 || z == 2 || z == 4) {
+                    for (int y = 1; y <= 2; y++) {
+                        var wall = new CompoundTag();
+                        wall.put("pos", Schematics.vec(x, y, z));
+                        wall.putInt("state", 0);
+                        blocks.add(wall);
+                    }
+                }
+            }
+        }
+        for (int x = 0; x <= 6; x++) {
+            for (int z = 0; z <= 6; z++) {
+                var roof = new CompoundTag();
+                roof.put("pos", Schematics.vec(x, 3, z));
+                roof.putInt("state", 0);
+                blocks.add(roof);
+            }
+        }
+        root.put("blocks", blocks);
+        root.putInt("DataVersion", 3955);
+        var house = load(h, root);
+
+        var p = player(h);
+        var level = h.getLevel();
+        var origin = h.absolutePos(new BlockPos(3, 2, 3));
+        p.setPos(origin.getX() - 2, origin.getY() + 3, origin.getZ());
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+
+        for (int x = 0; x <= 6; x++) {
+            for (int z = 0; z <= 6; z++) {
+                level.setBlock(origin.offset(x, 0, z), Blocks.STONE.defaultBlockState(), 18);
+                level.setBlock(origin.offset(x, 1, z), Blocks.DIRT.defaultBlockState(), 18);
+                level.setBlock(origin.offset(x, 2, z), Blocks.GRASS_BLOCK.defaultBlockState(), 18);
+            }
+        }
+
+        var warn = Placement.attempt(p, house, origin, 0, false, null);
+        h.assertTrue(!warn.built() && warn.token() != null, "Expected confirmation ticket");
+
+        var res = Placement.attempt(p, house, origin, 0, false, warn.token());
+        h.assertTrue(res.built(), "Confirmed overhang build failed: " + res.message());
+
+        h.assertTrue(
+                level.getBlockState(origin.offset(3, 0, 3)).is(Blocks.OAK_PLANKS)
+                        && level.isEmptyBlock(origin.offset(3, 1, 3))
+                        && level.isEmptyBlock(origin.offset(3, 2, 3)),
+                "Enclosed basement interior must be carved and floor placed");
+
+        h.assertTrue(
+                level.getBlockState(origin.offset(1, 0, 1)).is(Blocks.STONE)
+                        && level.getBlockState(origin.offset(1, 1, 1)).is(Blocks.DIRT)
+                        && level.getBlockState(origin.offset(1, 2, 1)).is(Blocks.GRASS_BLOCK)
+                        && level.getBlockState(origin.offset(0, 2, 3)).is(Blocks.GRASS_BLOCK)
+                        && level.getBlockState(origin.offset(5, 2, 3)).is(Blocks.GRASS_BLOCK),
+                "Exterior terrain under roof overhang must NOT be carved");
+
+        h.assertTrue(
+                BuildReview.resolve(p, BuildReview.summary(p).getUUID("build"), true) == null
+                        && level.getBlockState(origin.offset(3, 0, 3)).is(Blocks.STONE)
+                        && level.getBlockState(origin.offset(3, 1, 3)).is(Blocks.DIRT)
+                        && level.getBlockState(origin.offset(3, 2, 3)).is(Blocks.GRASS_BLOCK)
+                        && level.isEmptyBlock(origin.offset(0, 3, 0)),
+                "Undo must restore basement terrain and remove overhang roof");
         h.succeed();
     }
 }

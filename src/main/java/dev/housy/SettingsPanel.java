@@ -20,7 +20,8 @@ final class SettingsPanel {
     private int intBeforeEdit;
     private double rateBeforeEdit;
     private boolean autoBeforeEdit;
-    static final int[][] GROUP = {{0, 1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
+    static final int ECONOMY_ID = 100;
+    static final int[][] GROUP = {{0, 1, 2, 3}, {4, 5, 6}, {7, 8, 9, 10}};
     static final String[] PAGE = {"Access", "Imports", "Building", "Economy"};
     static final String[] LABEL = {
         "Import structures",
@@ -32,7 +33,8 @@ final class SettingsPanel {
         "Maximum volume",
         "Free in Creative",
         "Partial builds",
-        "Placement range"
+        "Placement range",
+        "Entities in area"
     };
     static final String[] TIP = {
         "Who can upload new files",
@@ -44,7 +46,13 @@ final class SettingsPanel {
         "Block spaces • Width × height × length, including air",
         "Turn off to charge Creative players",
         "Let buyers accept missing blocks",
-        "Distance to nearest preview edge"
+        "Distance to nearest preview edge",
+        "How Housy handles players and mobs inside the build area"
+    };
+    static final String[] ENTITY_MODE_HINT = {
+        "Moves mobs and players just outside the build area before placing",
+        "Blocks placement and highlights mobs inside, with a Build anyway option",
+        "Places immediately without moving mobs (entities inside may suffocate)"
     };
     static final String[] LEVEL = {
         "Everyone", "Level 1+", "Level 2+", "Level 3+", "Level 4", "Owner only", "Disabled"
@@ -59,7 +67,7 @@ final class SettingsPanel {
         "Only the world host",
         "Book imports turned off"
     };
-    static final int[] STEP = {0, 0, 0, 0, 0, 1, 10000, 0, 0, 4};
+    static final int[] STEP = {0, 0, 0, 0, 0, 1, 10000, 0, 0, 4, 0};
     final ItemStack[] icons = {
         new ItemStack(Items.TRIPWIRE_HOOK), new ItemStack(Items.CHEST), new ItemStack(Items.BRICKS)
     };
@@ -75,7 +83,7 @@ final class SettingsPanel {
     }
 
     String value(int i, int v) {
-        return i == 4 ? Policy.MODES[v] : LEVEL[v];
+        return i == 4 ? Policy.MODES[v] : i == 10 ? Policy.ENTITY_MODES[v] : LEVEL[v];
     }
 
     boolean hit(int x, int y, int width, int mx, int my) {
@@ -171,7 +179,7 @@ final class SettingsPanel {
 
     void startEdit(int id) {
         if (editingId >= 0) commitEdit();
-        boolean decimal = id == 10;
+        boolean decimal = id == ECONOMY_ID;
         ensureNumField(decimal);
         if (decimal) {
             rateBeforeEdit = draftRate;
@@ -196,7 +204,7 @@ final class SettingsPanel {
             numField.setFocused(false);
             String raw = numField.getValue().trim();
             if (!raw.isEmpty() && !raw.equals(".")) {
-                if (id == 10) {
+                if (id == ECONOMY_ID) {
                     try {
                         double parsed = Double.parseDouble(raw);
                         if (Double.isFinite(parsed) && parsed > 0) {
@@ -219,7 +227,7 @@ final class SettingsPanel {
 
     void cancelEdit() {
         if (editingId < 0) return;
-        if (editingId == 10) {
+        if (editingId == ECONOMY_ID) {
             draftRate = rateBeforeEdit;
             draftAutoRate = autoBeforeEdit;
         } else {
@@ -304,7 +312,7 @@ final class SettingsPanel {
             case 5 -> page == 1 ? y + 51 : -1;
             case 6 -> page == 1 ? y + 75 : -1;
             case 9 -> page == 2 ? y + 75 : -1;
-            case 10 -> page == 3 ? y + 51 : -1;
+            case ECONOMY_ID -> page == 3 ? y + 51 : -1;
             default -> -1;
         };
     }
@@ -327,7 +335,7 @@ final class SettingsPanel {
     // Shared layout for interaction and drawing at every GUI scale.
     void layout(GuiGraphics g, int mx, int my) {
         int x = b.w / 2, y = 38 + Math.max(0, (b.h - 228) / 2);
-        if (menu == 10) {
+        if (menu == ECONOMY_ID) {
             int individual = Math.max(0, currencyOptions.size() - 1);
             int gridRows = (individual + 1) / 2;
             int totalH = 26 + gridRows * 24;
@@ -384,10 +392,19 @@ final class SettingsPanel {
         if (menu >= 0) {
             int[] opts = options(menu);
             boolean access = menu < 4;
+            boolean entityMenu = menu == 10;
             int pitch = b.h < 246 ? 22 : 23;
-            int sy = (b.h - opts.length * pitch) / 2 + (access ? 15 : 20);
-            int left = access ? x - 134 : x - 74;
+            int listH = (opts.length - 1) * pitch + 20;
+            int sy;
+            if (entityMenu) {
+                int cardTop = 32, cardBottom = b.h - 9;
+                int totalH = 16 + listH + 26;
+                sy = (cardTop + cardBottom - totalH) / 2 + 16;
+            } else {
+                sy = (b.h - opts.length * pitch) / 2 + (access ? 15 : 20);
+            }
             int width = access ? 79 : 148;
+            int left = access ? x - 134 : x - width / 2;
             if (g != null) {
                 b.center(g, LABEL[menu], x, sy - 15, TEAL);
                 if (access)
@@ -398,8 +415,10 @@ final class SettingsPanel {
                             sy + opts.length * pitch + 2,
                             TEAL);
             }
+            int hovered = -1;
             for (int j = 0; j < opts.length; j++) {
                 int v = opts[j], row = sy + j * pitch;
+                if (hit(left, row, width, mx, my)) hovered = v;
                 if (access && g != null) {
                     round(g, x - 50, row, 184, 20, v == draft[menu] ? TEAL : CREAM_LO);
                     Cozy.text(
@@ -422,6 +441,27 @@ final class SettingsPanel {
                     draft[menu] = v;
                     menu = -1;
                     return;
+                }
+            }
+            if (entityMenu && g != null) {
+                String desc =
+                        hovered >= 0 && hovered < ENTITY_MODE_HINT.length
+                                ? ENTITY_MODE_HINT[hovered]
+                                : "Hover over an option for details";
+                var lines =
+                        mc.font.split(
+                                net.minecraft.network.chat.Component.literal(desc),
+                                Math.max(160, b.w - 36));
+                int hintY = sy + listH + 8;
+                for (int li = 0; li < lines.size(); li++) {
+                    var line = lines.get(li);
+                    g.drawString(
+                            mc.font,
+                            line,
+                            x - mc.font.width(line) / 2,
+                            hintY + li * 10,
+                            TEAL,
+                            false);
                 }
             }
             if (g == null) menu = -1;
@@ -462,7 +502,7 @@ final class SettingsPanel {
             String curText =
                     mc.font.plainSubstrByWidth(currencyShortLabel(draftCurrency), 94) + "  ▾";
             if (control(g, x + 17, row, 115, curText, mx, my, CREAM)) {
-                menu = 10;
+                menu = ECONOMY_ID;
                 return;
             }
             row += 24;
@@ -470,7 +510,7 @@ final class SettingsPanel {
             boolean overRateVal = mx >= x + 41 && mx < x + 108 && my >= row && my < row + 20;
             if (my >= row && my < row + 22)
                 hint =
-                        editingId == 10
+                        editingId == ECONOMY_ID
                                 ? "Type a price multiplier • Enter to apply, Esc to cancel"
                                 : overRateVal
                                         ? "Click rate to type a value directly"
@@ -489,14 +529,14 @@ final class SettingsPanel {
                 draftRate = Math.max(0.01, Math.round((shownRate - step) * 100.0) / 100.0);
             }
             if (g != null) b.sounds.control(x + 41, row, 67, 20, false);
-            if (editingId == 10) {
+            if (editingId == ECONOMY_ID) {
                 if (g != null) drawInlineEditor(g, x + 41, row, 67, x + 75, numField);
             } else {
                 if (g != null) {
                     if (overRateVal) round(g, x + 42, row + 2, 65, 16, CREAM);
                     b.center(g, formatRate(shownRate), x + 75, row + 6, TEAL);
                 } else if (overRateVal) {
-                    startEdit(10);
+                    startEdit(ECONOMY_ID);
                     return;
                 }
             }
@@ -531,8 +571,8 @@ final class SettingsPanel {
                     round(g, x - 133, row, 266, 20, CREAM_LO);
                     Cozy.text(g, mc.font, LABEL[i], x - 126, row + 6, TEXT);
                 }
-                if (i <= 4) {
-                    if (control(g, x + 17, row, 115, value(i, draft[i]) + "  ▾", mx, my, CREAM)) {
+                if (i <= 4 || i == 10) {
+                    if (control(g, x + 17, row, 115, value(i, draft[i]) + " ▾", mx, my, CREAM)) {
                         menu = i;
                         return;
                     }

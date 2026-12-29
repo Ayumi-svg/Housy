@@ -15,12 +15,14 @@ final class Policy {
         "maxVolume",
         "creativeFree",
         "partialBuild",
-        "placementRange"
+        "placementRange",
+        "entityMode"
     };
-    static final int[] DEFAULT = {4, 4, 4, 2, 0, 10, 500000, 1, 1, 48};
-    static final int[] MIN = {0, 1, 1, 0, 0, 1, 1, 0, 0, 4},
-            MAX = {6, 5, 5, 5, 2, 100, 500000, 1, 1, 128};
+    static final int[] DEFAULT = {4, 4, 4, 2, 0, 10, 500000, 1, 1, 48, 0};
+    static final int[] MIN = {0, 1, 1, 0, 0, 1, 1, 0, 0, 4, 0},
+            MAX = {6, 5, 5, 5, 2, 100, 500000, 1, 1, 128, 2};
     static final String[] MODES = {"Personal", "Shared", "Approval"};
+    static final String[] ENTITY_MODES = {"Nudge", "Warn", "Build anyway"};
     static final ModConfigSpec.IntValue[] values = new ModConfigSpec.IntValue[KEYS.length];
 
     static void init() {
@@ -39,6 +41,10 @@ final class Policy {
                                                             : KEYS[i])
                             .defineInRange(KEYS[i], DEFAULT[i], MIN[i], MAX[i]);
         values[9] = Housy.RANGE;
+        values[10] =
+                Housy.CONFIG
+                        .comment("0 nudge entities outside, 1 warn and confirm, 2 build anyway")
+                        .defineInRange(KEYS[10], DEFAULT[10], MIN[10], MAX[10]);
     }
 
     static int[] tabs(boolean canImport, boolean admin, boolean moderate) {

@@ -400,7 +400,8 @@ public class Housy {
                                 BlockPos.of(tag.getLong("pos")),
                                 tag.getInt("rotation"),
                                 tag.getBoolean("mirror"),
-                                tag.hasUUID("ticket") ? tag.getUUID("ticket") : null);
+                                tag.hasUUID("ticket") ? tag.getUUID("ticket") : null,
+                                tag.getBoolean("forceEntities"));
                 var reply = message("placement");
                 reply.putString("message", result.message());
                 reply.putBoolean("built", result.built());
@@ -409,6 +410,10 @@ public class Housy {
                 if (result.token() != null) {
                     reply.putUUID("ticket", result.token());
                     reply.putInt("missing", result.missing());
+                    if (!result.entities().isEmpty()) {
+                        reply.putString("entities", result.entities());
+                        reply.putIntArray("entityIds", result.entityIds());
+                    }
                     long cost = Policy.free(p) ? 0L : house.meta().getLong("price");
                     reply.putLong("cost", cost);
                     reply.putString(
