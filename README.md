@@ -262,9 +262,11 @@ Use JDK 21. Run `./gradlew build` for the JAR, `./gradlew runGameTestServer` for
 
 Hii everybody!! My name's Pumpkyy :> I'm a college student, and I LOVE both playing Minecraft and creating things for it.
 
-I originally made these mods for my own gameplay :'> My bf and I play A LOT together, and I've always wanted our modpacks to have a bit more purpose, something that gives us a reason to keep playing and working towards goals together. I looked around for mods with the mechanics I had in mind, but I couldn't quite find them :< That's when I thought, okayy... I'll just try making my own, considering how powerful AI is these days (it's honestly a lil scary T^T)
+I originally made these mods for my own gameplay :'> My bf and I play A LOT together, and I've always wanted our modpacks to have a bit more purpose, so we'll have more reason to keep playing and working towards things together. I looked around for mods with the mechanics I had in mind, but I couldn't quite find them :< so I thought, okay... I'll just try making my own, considering how powerful AI is these days (it's honestly scary T^T)
 
-I wanna be really transparent about how I made them. I used AI tools (mostly Astra 6.3) for a big chunk of the coding and implementation. On my end, I worked on the GUIs, layered the SFX, planned out the gameplay mechanics, and spent so much time experimenting, testing, and tweaking little details until it felt right. It's really not a "one prompt and you're done" type of thing, yk? T^T
+I wanna be really transparent about how I made them. I used AI (mostly Astra 6.3) for a big chunk of the coding and implementation. On my end, I worked on the GUIs, layered the SFX, planned out the gameplay mechanics, and spent so much time experimenting, testing, and tweaking little details until it felt right. It's really not a "one prompt and you're done" type of thing T^T
+
+UPDATE: im learning how to use blockbench now! (i think im pretty good at design, and i wanna use that skill instead of blindly relying on AI, i just need to get used to the interface of blockbench) I'll be remodeling and redesigning the assets myself, now that I have more free time before classes start this January, ngl blockbench is so fun, i wish i knew about this sooner. All of these new designs, along with some new mechanics will drop in the major 2.0.0+ update
 
 I'll NEVER say my work is on the same level as what mod studios do, I'll forever be way below that. Still, I didn't wanna publish something rushed that looks like zero effort went into it. 😭
 
@@ -272,4 +274,4 @@ I'm still learning, and I'm DEFINITELY NOT an experienced mod dev. Profit was ne
 
 There'll probably be bugs and things that could be done better, but I genuinely wanna keep improving these mods. Constructive feedback and suggestions are always welcome, and I hope to learn a lot from the community along the way!
 
-Lastly, tysm for being here and trying my little projects! I know AI did a lot of the heavy lifting this time, but I don't want it to stay that way. Little by little, I wanna learn to do more of it myself, so I hope you'll stick around while I figure it out :'> 🧡
+Lastly, tysm for being here and trying my little projects! Little by little, I wanna learn to do more of it myself, so I hope you'll stick around while I figure it out :'> 🧡
